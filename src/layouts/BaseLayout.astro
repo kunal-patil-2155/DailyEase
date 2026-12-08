@@ -38,6 +38,7 @@ const canonical = canonicalUrl || new URL(Astro.url.pathname, Astro.site).toStri
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
     <meta property="og:site_name" content="DailyEase" />
+    <slot name="head" />
 
     <!-- Inline Theme Initialization (prevents FOUC & handles invalid/unavailable storage) -->
     <script is:inline>
