@@ -1,0 +1,21 @@
+---
+/**
+ * Reusable Button or Link Button
+ * @prop {'primary' | 'secondary' | 'ghost'} [variant='primary']
+ * @prop {string} [href]
+ * @prop {'button' | 'submit' | 'reset'} [type='button']
+ * @prop {string} [class]
+ */
+const { variant = 'primary', href, type = 'button', class: className = '', ...rest } = Astro.props;
+const classes = `btn btn-${variant} ${className}`.trim();
+---
+
+{href ? (
+  <a href={href} class={classes} {...rest}>
+    <slot />
+  </a>
+) : (
+  <button type={type} class={classes} {...rest}>
+    <slot />
+  </button>
+)}

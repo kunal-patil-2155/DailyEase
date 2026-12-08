@@ -1,0 +1,93 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import Breadcrumb from '../components/common/Breadcrumb.astro';
+import AdSlot from '../components/monetization/AdSlot.astro';
+import AffiliateSection from '../components/monetization/AffiliateSection.astro';
+import ToolCard from '../components/common/ToolCard.astro';
+import { getToolById } from '../data/tools.js';
+
+/**
+ * Tool Page Layout — Composes BaseLayout.astro
+ * @prop {string} title
+ * @prop {string} description
+ * @prop {string} toolName
+ * @prop {string} categoryName
+ * @prop {string} categoryId
+ * @prop {string[]} [relatedToolIds]
+ */
+const {
+  title,
+  description,
+  toolName,
+  categoryName,
+  categoryId,
+  relatedToolIds = [],
+} = Astro.props;
+
+const breadcrumbs = [
+  { label: 'Home', href: '/' },
+  { label: 'Tools', href: '/tools/' },
+  { label: categoryName, href: `/category/${categoryId}/` },
+  { label: toolName },
+];
+
+const relatedTools = relatedToolIds
+  .map((id) => getToolById(id))
+  .filter((t) => Boolean(t));
+---
+
+<BaseLayout title={title} description={description}>
+  <div class="container section">
+    <Breadcrumb items={breadcrumbs} />
+    <header class="tool-header">
+      <h1>{toolName}</h1>
+      <p class="text-secondary tool-summary">{description}</p>
+    </header>
+
+    <div class="tool-workspace">
+      <slot />
+    </div>
+
+    <AdSlot placement="tool-below" format="horizontal" />
+
+    <div class="tool-docs prose">
+      <slot name="explanation" />
+    </div>
+
+    <AffiliateSection section="tool-resources" categoryId={categoryId} />
+
+    {relatedTools.length > 0 && (
+      <section class="related-section" aria-labelledby="related-tools-heading">
+        <h2 id="related-tools-heading">Related Tools</h2>
+        <div class="grid grid-3">
+          {relatedTools.map((rel) => (
+            <ToolCard tool={rel} />
+          ))}
+        </div>
+      </section>
+    )}
+  </div>
+</BaseLayout>
+
+<style>
+  .tool-header {
+    margin-bottom: var(--space-6);
+  }
+  .tool-summary {
+    margin-top: var(--space-2);
+    max-width: 65ch;
+  }
+  .tool-docs {
+    margin-top: var(--space-10);
+    padding-top: var(--space-8);
+    border-top: 1px solid var(--color-border);
+  }
+  .related-section {
+    margin-top: var(--space-10);
+    padding-top: var(--space-8);
+    border-top: 1px solid var(--color-border);
+  }
+  .related-section h2 {
+    margin-bottom: var(--space-4);
+  }
+</style>

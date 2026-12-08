@@ -1,0 +1,45 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Breadcrumb from '../components/common/Breadcrumb.astro';
+
+const breadcrumbs = [
+  { label: 'Home', href: '/' },
+  { label: 'Privacy Policy' },
+];
+---
+
+<BaseLayout
+  title="Privacy Policy — DailyEase"
+  description="How DailyEase handles data locally in your browser without user accounts or tracking."
+>
+  <div class="container section prose">
+    <Breadcrumb items={breadcrumbs} />
+    <h1>Privacy Policy</h1>
+    <p><em>Initial draft — subject to legal review prior to public launch or monetization activation.</em></p>
+
+    <h2>1. Local-First Processing</h2>
+    <p>
+      DailyEase is designed so calculations run locally in your web browser. We do not require user accounts,
+      and we do not collect or store your calculator inputs on a server.
+    </p>
+
+    <h2>2. Browser Storage (localStorage)</h2>
+    <p>
+      DailyEase may store non-sensitive preferences in your browser's <code>localStorage</code> (such as your
+      chosen light or dark theme under <code>de_theme</code>). You can clear this data at any time through your
+      browser settings.
+    </p>
+
+    <h2>3. Advertising, Affiliates &amp; Measurement</h2>
+    <p>
+      In this release, third-party advertising networks, affiliate tracking scripts, and analytics are
+      disabled. DailyEase does not transmit calculator inputs or results to any server, does not use
+      browser fingerprinting, and does not place tracking cookies.
+    </p>
+    <p>
+      If display advertising, affiliate links, or privacy-conscious measurement are enabled in a future
+      release, this policy will be updated and any applicable consent or legal notices will be reviewed and
+      added before activation.
+    </p>
+  </div>
+</BaseLayout>

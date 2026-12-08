@@ -1,0 +1,184 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Card from '../components/common/Card.astro';
+import ToolCard from '../components/common/ToolCard.astro';
+import AdSlot from '../components/monetization/AdSlot.astro';
+import { CATEGORIES } from '../data/categories.js';
+import { getFeaturedTools } from '../data/tools.js';
+
+const featuredTools = getFeaturedTools();
+const sortedCategories = [...CATEGORIES].sort((a, b) => a.order - b.order);
+---
+
+<BaseLayout
+  title="DailyEase — Everyday problems. One simple place to solve them."
+  description="Free, privacy-conscious, local-first everyday calculators and utility tools built for India."
+>
+  <!-- Hero Section -->
+  <section class="hero">
+    <div class="container hero-inner">
+      <p class="hero-eyebrow">Privacy-First Everyday Utilities</p>
+      <h1>Everyday problems.<br />One simple place to solve them.</h1>
+      <p class="hero-subtitle text-secondary">
+        Fast, distraction-free calculators and planners that run directly in your browser.
+        No sign-ups, no tracking, and zero clutter.
+      </p>
+
+      <div class="hero-actions">
+        <button type="button" class="btn btn-primary hero-search-btn" data-search-open>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          Search Tools
+        </button>
+        <a href="/tools/" class="btn btn-secondary">Browse All Tools</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Featured Tools -->
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <h2>Featured Tools</h2>
+          <p class="text-secondary">Essential everyday calculators and converters.</p>
+        </div>
+        <a href="/tools/" class="section-link">View directory &rarr;</a>
+      </div>
+
+      <div class="grid grid-2 grid-4">
+        {featuredTools.map((tool) => (
+          <ToolCard tool={tool} />
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <div class="container">
+    <AdSlot placement="home-between" format="responsive" />
+  </div>
+
+  <!-- Six Categories -->
+  <section class="section categories-section">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <h2>Explore by Category</h2>
+          <p class="text-secondary">Organized around real everyday needs.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-3">
+        {sortedCategories.map((cat) => (
+          <Card href={`/category/${cat.id}/`} class="category-card">
+            <h3>{cat.name}</h3>
+            <p class="text-secondary">{cat.description}</p>
+            <span class="category-link">Explore category &rarr;</span>
+          </Card>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- Privacy & Local-First Trust Section -->
+  <section class="section">
+    <div class="container">
+      <div class="trust-box card">
+        <div class="trust-header">
+          <h2>Built for Speed, Clarity, and Privacy</h2>
+          <p class="text-secondary">
+            DailyEase is designed around a simple promise: your numbers stay on your device.
+          </p>
+        </div>
+        <div class="grid grid-3 trust-points">
+          <div>
+            <h3>100% Local-First</h3>
+            <p class="text-secondary">Calculations execute in your browser without sending personal inputs to a server.</p>
+          </div>
+          <div>
+            <h3>Account-Free</h3>
+            <p class="text-secondary">No registration walls, no login pop-ups, and no unnecessary data collection.</p>
+          </div>
+          <div>
+            <h3>India-Focused</h3>
+            <p class="text-secondary">Built for Indian numbering, GST rules, university scales, and daily commuting.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .hero {
+    padding-block: var(--space-12) var(--space-10);
+    border-bottom: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+  }
+  .hero-inner {
+    max-width: 720px;
+    margin-inline: auto;
+    text-align: center;
+  }
+  .hero-eyebrow {
+    font-size: var(--text-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--color-accent);
+    margin-bottom: var(--space-3);
+  }
+  .hero-subtitle {
+    margin-top: var(--space-4);
+    font-size: var(--text-lg);
+    max-width: 56ch;
+    margin-inline: auto;
+  }
+  .hero-actions {
+    margin-top: var(--space-6);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-3);
+  }
+  .categories-section {
+    background-color: var(--color-surface-subtle);
+    border-block: 1px solid var(--color-border);
+  }
+  .category-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .category-card h3 {
+    font-size: var(--text-lg);
+  }
+  .category-card p {
+    font-size: var(--text-sm);
+    flex: 1;
+  }
+  .category-link {
+    margin-top: var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-accent);
+  }
+  .trust-box {
+    padding: var(--space-8);
+  }
+  .trust-header {
+    margin-bottom: var(--space-6);
+  }
+  .trust-header p {
+    margin-top: var(--space-2);
+  }
+  .trust-points h3 {
+    font-size: var(--text-base);
+    margin-bottom: var(--space-2);
+  }
+  .trust-points p {
+    font-size: var(--text-sm);
+  }
+</style>

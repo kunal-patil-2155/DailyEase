@@ -1,0 +1,78 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Breadcrumb from '../../components/common/Breadcrumb.astro';
+import ToolCard from '../../components/common/ToolCard.astro';
+import { CATEGORIES } from '../../data/categories.js';
+import { getToolsByCategory } from '../../data/tools.js';
+
+const sortedCategories = [...CATEGORIES].sort((a, b) => a.order - b.order);
+const breadcrumbs = [
+  { label: 'Home', href: '/' },
+  { label: 'Tools Directory' },
+];
+---
+
+<BaseLayout
+  title="Tools Directory — DailyEase"
+  description="Browse all DailyEase calculators and everyday utility tools by category."
+>
+  <div class="container section">
+    <Breadcrumb items={breadcrumbs} />
+    <header class="page-header">
+      <h1>Tools Directory</h1>
+      <p class="text-secondary">
+        All planned and active utilities organized by category. Calculators marked "Coming Soon" will launch in Phase 2.
+      </p>
+    </header>
+
+    <div class="directory-list">
+      {sortedCategories.map((cat) => {
+        const catTools = getToolsByCategory(cat.id);
+        return (
+          <section class="directory-group" aria-labelledby={`cat-${cat.id}`}>
+            <div class="section-header">
+              <div>
+                <h2 id={`cat-${cat.id}`}>{cat.name}</h2>
+                <p class="text-secondary">{cat.description}</p>
+              </div>
+              <a href={`/category/${cat.id}/`} class="section-link">Category page &rarr;</a>
+            </div>
+
+            {catTools.length > 0 ? (
+              <div class="grid grid-3">
+                {catTools.map((tool) => (
+                  <ToolCard tool={tool} />
+                ))}
+              </div>
+            ) : (
+              <p class="empty-note text-secondary">
+                Tools for {cat.name} are scheduled for upcoming expansion phases.
+              </p>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  .page-header {
+    margin-bottom: var(--space-8);
+    max-width: 65ch;
+  }
+  .page-header p {
+    margin-top: var(--space-2);
+  }
+  .directory-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+  }
+  .empty-note {
+    padding: var(--space-4);
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+  }
+</style>

@@ -1,0 +1,20 @@
+{
+  "name": "dailyease-2",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DailyEase 2.0 — Everyday problems. One simple place to solve them.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "test": "node --test tests/unit/*.test.js"
+  },
+  "dependencies": {
+    "astro": "^5.0.0",
+    "@astrojs/sitemap": "^3.2.0"
+  },
+  "devDependencies": {
+    "rollup": "npm:@rollup/wasm-node@^4.70.1"
+  }
+}

@@ -1,0 +1,40 @@
+---
+import { isAffiliateSectionEnabled } from '../../lib/config/monetization.js';
+import { getActiveAffiliatesByCategory } from '../../data/affiliates.js';
+import AffiliateCard from './AffiliateCard.astro';
+import AffiliateDisclosure from './AffiliateDisclosure.astro';
+
+/**
+ * Category-scoped Affiliate Recommendations Section
+ * Disabled by default and renders nothing when no active verified items exist.
+ * @prop {'category-resources' | 'tool-resources' | 'guide-resources'} section
+ * @prop {string} categoryId
+ * @prop {string} [heading='Related Resources']
+ */
+const { section, categoryId, heading = 'Related Resources' } = Astro.props;
+const enabled = isAffiliateSectionEnabled(section, Astro.url.pathname);
+const items = enabled ? getActiveAffiliatesByCategory(categoryId) : [];
+---
+
+{enabled && items.length > 0 && (
+  <section class="affiliate-section" aria-label={heading}>
+    <h2>{heading}</h2>
+    <AffiliateDisclosure />
+    <div class="grid grid-3">
+      {items.map((item) => (
+        <AffiliateCard item={item} />
+      ))}
+    </div>
+  </section>
+)}
+
+<style>
+  .affiliate-section {
+    margin-top: var(--space-10);
+    padding-top: var(--space-8);
+    border-top: 1px solid var(--color-border);
+  }
+  .affiliate-section h2 {
+    margin-bottom: var(--space-2);
+  }
+</style>

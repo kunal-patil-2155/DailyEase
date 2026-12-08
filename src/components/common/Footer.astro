@@ -1,0 +1,116 @@
+---
+import { CATEGORIES } from '../../data/categories.js';
+
+const year = new Date().getFullYear();
+---
+
+<footer class="site-footer">
+  <div class="container footer-grid">
+    <div class="footer-brand">
+      <a href="/" class="brand-text">DailyEase</a>
+      <p class="text-secondary footer-tagline">
+        Everyday problems. One simple place to solve them.
+      </p>
+      <p class="text-secondary footer-note">
+        Privacy-conscious, local-first utility tools. Calculations run in your browser.
+      </p>
+    </div>
+
+    <div class="footer-col">
+      <h3>Categories</h3>
+      <ul>
+        {CATEGORIES.map((cat) => (
+          <li><a href={`/category/${cat.id}/`}>{cat.name}</a></li>
+        ))}
+      </ul>
+    </div>
+
+    <div class="footer-col">
+      <h3>Platform</h3>
+      <ul>
+        <li><a href="/tools/">All Tools</a></li>
+        <li><a href="/about/">About</a></li>
+        <li><a href="/contact/">Contact</a></li>
+      </ul>
+    </div>
+
+    <div class="footer-col">
+      <h3>Legal</h3>
+      <ul>
+        <li><a href="/privacy-policy/">Privacy Policy</a></li>
+        <li><a href="/terms/">Terms of Use</a></li>
+        <li><a href="/affiliate-disclosure/">Affiliate Disclosure</a></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="container footer-bottom">
+    <p class="text-secondary">
+      &copy; {year} DailyEase. All calculations are informational estimates only.
+    </p>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    border-top: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    padding-block: var(--space-10) var(--space-6);
+    margin-top: var(--space-12);
+  }
+  .footer-grid {
+    display: grid;
+    gap: var(--space-8);
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 640px) {
+    .footer-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+  @media (min-width: 1024px) {
+    .footer-grid {
+      grid-template-columns: 2fr 1fr 1fr 1fr;
+    }
+  }
+  .brand-text {
+    font-size: var(--text-lg);
+    font-weight: 700;
+    color: var(--color-text);
+  }
+  .footer-tagline {
+    margin-top: var(--space-2);
+    font-size: var(--text-sm);
+  }
+  .footer-note {
+    margin-top: var(--space-2);
+    font-size: var(--text-xs);
+  }
+  .footer-col h3 {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    margin-bottom: var(--space-3);
+  }
+  .footer-col ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .footer-col a {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+  .footer-col a:hover {
+    color: var(--color-accent);
+    text-decoration: underline;
+  }
+  .footer-bottom {
+    margin-top: var(--space-8);
+    padding-top: var(--space-6);
+    border-top: 1px solid var(--color-border);
+    font-size: var(--text-xs);
+  }
+</style>

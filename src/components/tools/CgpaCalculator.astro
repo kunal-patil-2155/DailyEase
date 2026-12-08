@@ -1,0 +1,243 @@
+---
+/**
+ * CGPA Calculator UI Component
+ */
+---
+
+<div class="calc-layout" id="cgpa-calc">
+  <form class="card calc-form" novalidate>
+    <div class="calc-row-inline">
+      <div class="field-group">
+        <label class="field-label" for="cgpa-scale">Grading Scale</label>
+        <select id="cgpa-scale" name="maxScale" class="field-select field-select-standalone">
+          <option value="10" selected>10-Point Scale (India Default)</option>
+          <option value="4">4-Point Scale</option>
+        </select>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="cgpa-conv">Percentage Multiplier (Optional)</label>
+        <div class="input-wrap">
+          <input id="cgpa-conv" name="conversionFactor" type="number" inputmode="decimal" min="0.1" max="100" step="0.1" class="field-input" placeholder="e.g. 9.5 or 10" aria-describedby="cgpa-conv-hint cgpa-conv-err" />
+        </div>
+        <p id="cgpa-conv-hint" class="field-hint">Only if your university publishes a multiplier.</p>
+        <p id="cgpa-conv-err" class="field-error" data-error-for="conversionFactor" hidden></p>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <div class="cgpa-rows-header">
+        <span class="field-label">Subjects / Semesters</span>
+        <button type="button" id="cgpa-add-row" class="btn btn-secondary">+ Add Row</button>
+      </div>
+
+      <div id="cgpa-rows" class="cgpa-rows"></div>
+      <p id="cgpa-rows-err" class="field-error" data-error-for="subjects" hidden></p>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Calculate CGPA</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="CGPA Calculation Results">
+    <div id="cgpa-empty" class="result-empty">
+      Enter grade points and credits for each subject or semester to calculate your weighted CGPA.
+    </div>
+
+    <div id="cgpa-results" hidden>
+      <div class="result-primary">
+        <div class="result-primary-label">Weighted CGPA</div>
+        <div id="cgpa-out-val" class="result-primary-value">0.00</div>
+      </div>
+
+      <div class="result-rows">
+        <div class="result-row">
+          <span class="result-row-label">Total Credits</span>
+          <span id="cgpa-out-credits" class="result-row-value">0</span>
+        </div>
+        <div class="result-row">
+          <span class="result-row-label">Subjects / Semesters</span>
+          <span id="cgpa-out-count" class="result-row-value">0</span>
+        </div>
+        <div class="result-row" id="cgpa-pct-row" hidden>
+          <span class="result-row-label">Estimated % (Custom Multiplier)</span>
+          <span id="cgpa-out-pct" class="result-row-value">0%</span>
+        </div>
+      </div>
+
+      <div class="calc-actions">
+        <button type="button" id="cgpa-copy" class="btn btn-secondary">Copy Result</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<style>
+  .cgpa-rows-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+  .cgpa-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  :global(.cgpa-row) {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: var(--space-2);
+    align-items: start;
+  }
+  :global(.cgpa-remove-btn) {
+    min-height: 42px;
+    padding-inline: var(--space-3);
+  }
+</style>
+
+<script>
+  import { calculateCgpa } from '../../lib/calculators/cgpa.js';
+  import { formatNumber, formatPercent } from '../../lib/utils/format.js';
+  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('cgpa-calc');
+  if (root) {
+    const form = root.querySelector('form');
+    const rowsContainer = document.getElementById('cgpa-rows');
+    const addBtn = document.getElementById('cgpa-add-row');
+    const emptyEl = document.getElementById('cgpa-empty');
+    const resultsEl = document.getElementById('cgpa-results');
+    const copyBtn = document.getElementById('cgpa-copy');
+    const globalErrEl = document.getElementById('cgpa-rows-err');
+    let lastSummary = '';
+
+    const createRow = (index) => {
+      const row = document.createElement('div');
+      row.className = 'cgpa-row';
+
+      const gpWrap = document.createElement('div');
+      gpWrap.className = 'input-wrap';
+      const gpInput = document.createElement('input');
+      gpInput.type = 'number';
+      gpInput.inputMode = 'decimal';
+      gpInput.step = 'any';
+      gpInput.min = '0';
+      gpInput.placeholder = `Grade Point (${index + 1})`;
+      gpInput.setAttribute('aria-label', `Subject ${index + 1} grade point`);
+      gpInput.className = 'field-input cgpa-gp';
+      gpWrap.appendChild(gpInput);
+
+      const crWrap = document.createElement('div');
+      crWrap.className = 'input-wrap';
+      const crInput = document.createElement('input');
+      crInput.type = 'number';
+      crInput.inputMode = 'decimal';
+      crInput.step = 'any';
+      crInput.min = '0.5';
+      crInput.placeholder = 'Credits';
+      crInput.setAttribute('aria-label', `Subject ${index + 1} credits`);
+      crInput.className = 'field-input cgpa-cr';
+      crWrap.appendChild(crInput);
+
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'btn btn-ghost cgpa-remove-btn';
+      rmBtn.textContent = 'Remove';
+      rmBtn.setAttribute('aria-label', `Remove row ${index + 1}`);
+      rmBtn.addEventListener('click', () => {
+        if (rowsContainer.children.length > 1) {
+          row.remove();
+        }
+      });
+
+      row.appendChild(gpWrap);
+      row.appendChild(crWrap);
+      row.appendChild(rmBtn);
+      return row;
+    };
+
+    const initRows = () => {
+      rowsContainer.replaceChildren();
+      for (let i = 0; i < 4; i++) {
+        rowsContainer.appendChild(createRow(i));
+      }
+    };
+
+    initRows();
+
+    addBtn.addEventListener('click', () => {
+      rowsContainer.appendChild(createRow(rowsContainer.children.length));
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      clearErrors(root);
+
+      const subjects = Array.from(rowsContainer.querySelectorAll('.cgpa-row')).map((row) => ({
+        gradePoint: row.querySelector('.cgpa-gp').value,
+        credit: row.querySelector('.cgpa-cr').value,
+      }));
+
+      const data = new FormData(form);
+      const res = calculateCgpa({
+        subjects,
+        maxScale: data.get('maxScale'),
+        conversionFactor: data.get('conversionFactor'),
+      });
+
+      if (!res.ok) {
+        emptyEl.hidden = false;
+        resultsEl.hidden = true;
+        if (res.error.field === 'conversionFactor') {
+          showFieldError(root, 'conversionFactor', res.error.message);
+        } else {
+          const match = /^subject-(\d+)-(gradePoint|credit)$/.exec(res.error.field || '');
+          if (match) {
+            const rowIndex = Number(match[1]);
+            const selector = match[2] === 'gradePoint' ? '.cgpa-gp' : '.cgpa-cr';
+            const targetRow = rowsContainer.querySelectorAll('.cgpa-row')[rowIndex];
+            const targetInput = targetRow?.querySelector(selector);
+            if (targetInput) {
+              targetInput.setAttribute('aria-invalid', 'true');
+              targetInput.closest('.input-wrap')?.classList.add('has-error');
+            }
+          }
+          globalErrEl.textContent = res.error.message;
+          globalErrEl.hidden = false;
+        }
+        return;
+      }
+
+      const d = res.data;
+      document.getElementById('cgpa-out-val').textContent = `${d.cgpa.toFixed(2)} / ${d.maxScale}`;
+      document.getElementById('cgpa-out-credits').textContent = formatNumber(d.totalCredits);
+      document.getElementById('cgpa-out-count').textContent = String(d.subjectCount);
+
+      const pctRow = document.getElementById('cgpa-pct-row');
+      if (d.estimatedPercent !== null) {
+        document.getElementById('cgpa-out-pct').textContent = formatPercent(d.estimatedPercent);
+        pctRow.hidden = false;
+      } else {
+        pctRow.hidden = true;
+      }
+
+      lastSummary = `CGPA: ${d.cgpa.toFixed(2)}/${d.maxScale} | Total Credits: ${formatNumber(d.totalCredits)}`;
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    form.addEventListener('reset', () => {
+      clearErrors(root);
+      initRows();
+      emptyEl.hidden = false;
+      resultsEl.hidden = true;
+      lastSummary = '';
+    });
+
+    bindCopyButton(copyBtn, () => lastSummary);
+  }
+</script>

@@ -1,0 +1,73 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Breadcrumb from '../../components/common/Breadcrumb.astro';
+import ToolCard from '../../components/common/ToolCard.astro';
+import AdSlot from '../../components/monetization/AdSlot.astro';
+import AffiliateSection from '../../components/monetization/AffiliateSection.astro';
+import { CATEGORIES } from '../../data/categories.js';
+import { getToolsByCategory } from '../../data/tools.js';
+
+export function getStaticPaths() {
+  return CATEGORIES.map((category) => ({
+    params: { slug: category.id },
+    props: { category },
+  }));
+}
+
+const { category } = Astro.props;
+const tools = getToolsByCategory(category.id);
+const breadcrumbs = [
+  { label: 'Home', href: '/' },
+  { label: 'Tools', href: '/tools/' },
+  { label: category.name },
+];
+---
+
+<BaseLayout
+  title={`${category.name} Tools — DailyEase`}
+  description={category.description}
+>
+  <div class="container section">
+    <Breadcrumb items={breadcrumbs} />
+    <header class="page-header">
+      <h1>{category.name}</h1>
+      <p class="text-secondary">{category.description}</p>
+    </header>
+
+    {tools.length > 0 ? (
+      <div class="grid grid-3">
+        {tools.map((tool) => (
+          <ToolCard tool={tool} />
+        ))}
+      </div>
+    ) : (
+      <div class="card empty-box">
+        <h2>Coming in Future Phases</h2>
+        <p class="text-secondary">
+          Tools in the {category.name} category are planned for P1/P2 expansion after the initial P0 launch.
+        </p>
+        <a href="/tools/" class="btn btn-secondary">Browse All Tools</a>
+      </div>
+    )}
+
+    <AdSlot placement="category-between" format="responsive" />
+    <AffiliateSection section="category-resources" categoryId={category.id} />
+  </div>
+</BaseLayout>
+
+<style>
+  .page-header {
+    margin-bottom: var(--space-8);
+    max-width: 65ch;
+  }
+  .page-header p {
+    margin-top: var(--space-2);
+  }
+  .empty-box {
+    max-width: 540px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+</style>

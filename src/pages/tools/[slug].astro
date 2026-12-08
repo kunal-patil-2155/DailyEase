@@ -1,0 +1,127 @@
+---
+import ToolLayout from '../../layouts/ToolLayout.astro';
+import { getLiveTools } from '../../data/tools.js';
+import { getCategoryById } from '../../data/categories.js';
+
+import EmiCalculator from '../../components/tools/EmiCalculator.astro';
+import GstCalculator from '../../components/tools/GstCalculator.astro';
+import PercentageCalculator from '../../components/tools/PercentageCalculator.astro';
+import DiscountCalculator from '../../components/tools/DiscountCalculator.astro';
+import AttendanceCalculator from '../../components/tools/AttendanceCalculator.astro';
+import CgpaCalculator from '../../components/tools/CgpaCalculator.astro';
+import FuelCostCalculator from '../../components/tools/FuelCostCalculator.astro';
+import UnitConverter from '../../components/tools/UnitConverter.astro';
+
+export function getStaticPaths() {
+  return getLiveTools().map((tool) => ({
+    params: { slug: tool.id },
+    props: { tool },
+  }));
+}
+
+const { tool } = Astro.props;
+const category = getCategoryById(tool.categoryId);
+
+const TOOL_EXPLANATIONS = {
+  'emi-calculator': {
+    howTo: 'Enter your loan principal, annual interest rate, and tenure in years or months. Click Calculate EMI to see your monthly instalment, total interest, and total repayment.',
+    formula: 'EMI = P × r × (1 + r)^n / ((1 + r)^n - 1), where P is principal, r is monthly interest rate (annual rate / 12 / 100), and n is total monthly instalments. At 0% interest, EMI = P / n.',
+    example: 'For a ₹10,00,000 loan at 8.5% p.a. over 20 years (240 months), the monthly EMI is ₹8,678.23, total interest is ₹10,82,775.77, and total repayment is ₹20,82,775.77.',
+    note: 'Uses standard reducing-balance monthly compounding. Processing fees, insurance, or prepayments are not included.',
+  },
+  'gst-calculator': {
+    howTo: 'Choose whether to add GST (Exclusive) or extract GST from a GST-inclusive price (Inclusive). Enter the amount, select or type the GST rate, and pick Intra-state (CGST + SGST) or Inter-state (IGST).',
+    formula: 'Exclusive: GST = Amount × (Rate / 100). Inclusive: Net = Amount / (1 + Rate / 100). Intra-state splits GST equally into CGST and SGST; Inter-state applies full IGST.',
+    example: 'Adding 18% GST to ₹1,000 (intra-state) yields ₹90 CGST + ₹90 SGST = ₹180 total GST, and a final amount of ₹1,180.',
+    note: 'This tool calculates tax strictly from the rate you supply and does not determine the legally applicable GST slab for any good or service.',
+  },
+  'percentage-calculator': {
+    howTo: 'Select one of three modes: X% of Y, X is what % of Y, or percentage change from X to Y. Enter both values and click Calculate.',
+    formula: 'X% of Y = (X / 100) × Y. Share = (X / Y) × 100. Change = ((Y - X) / |X|) × 100.',
+    example: 'A price moving from ₹200 to ₹250 is a 25% increase (difference of 50).',
+    note: 'Division by zero is safely blocked when the denominator or starting value is 0.',
+  },
+  'discount-calculator': {
+    howTo: 'Use "Find Final Price" when you know the original price and discount %, or switch to "Find Discount %" when you know the original and final selling prices.',
+    formula: 'Discount Amount = Original × (Discount % / 100); Final Price = Original - Discount Amount.',
+    example: 'A 25% discount on ₹2,000 saves ₹500 and gives a final selling price of ₹1,500.',
+    note: 'Calculates single-tier discounts before applicable taxes.',
+  },
+  'attendance-calculator': {
+    howTo: 'Enter classes attended, total classes conducted so far, and your target attendance percentage (editable, default 75%).',
+    formula: 'Current % = (Attended / Total) × 100. Classes needed or skippable are solved against your configured target percentage.',
+    example: 'With 30 attended out of 45 classes (66.67%), you need 15 consecutive classes to reach 75%.',
+    note: 'Attendance rules vary across Indian universities and colleges. Always confirm your institution’s official threshold.',
+  },
+  'cgpa-calculator': {
+    howTo: 'Select your grading scale (10-point default), enter grade points and credits for each subject or semester, add or remove rows as needed, and optionally enter your university’s percentage multiplier.',
+    formula: 'CGPA = Sum(Grade Point × Credit) / Sum(Credits).',
+    example: 'Grade 9 (4 credits) and Grade 8 (3 credits) give (36 + 24) / 7 = 8.57 CGPA.',
+    note: 'CGPA-to-percentage conversion formulas differ by university. No universal multiplier is assumed.',
+  },
+  'fuel-cost-calculator': {
+    howTo: 'Enter one-way trip distance, vehicle mileage (km/L), current fuel price per litre, passenger count, and whether it is a round trip.',
+    formula: 'Fuel Required = Distance / Mileage; Total Cost = Fuel Required × Fuel Price.',
+    example: 'A 300 km one-way trip at 15 km/L and ₹100/L requires 20 L of fuel costing ₹2,000 (₹500 per person for 4 passengers).',
+    note: 'Assumes constant average mileage and excludes tolls or parking.',
+  },
+  'unit-converter': {
+    howTo: 'Choose a category (Length, Weight/Mass, Temperature, Area, Volume, or Speed), select From and To units, and enter a value. Use Swap Units to reverse the conversion.',
+    formula: 'Linear categories convert via standard SI/customary base factors; Temperature converts via Celsius offset formulas.',
+    example: '100 °C converts to 212 °F; 2.5 km converts to 2,500 m.',
+    note: 'Runs 100% offline in your browser with no external conversion APIs.',
+  },
+};
+
+const docs = TOOL_EXPLANATIONS[tool.id];
+const canonicalUrl = new URL(Astro.url.pathname, Astro.site).toString();
+const structuredData = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: tool.name,
+  applicationCategory: 'UtilitiesApplication',
+  operatingSystem: 'Any',
+  url: canonicalUrl,
+  description: tool.seo.description,
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'INR',
+  },
+});
+---
+
+<ToolLayout
+  title={tool.seo.title}
+  description={tool.seo.description}
+  toolName={tool.name}
+  categoryName={category?.name || 'Tools'}
+  categoryId={tool.categoryId}
+  relatedToolIds={tool.relatedToolIds}
+>
+  <script type="application/ld+json" set:html={structuredData} />
+  {tool.id === 'emi-calculator' && <EmiCalculator />}
+  {tool.id === 'gst-calculator' && <GstCalculator />}
+  {tool.id === 'percentage-calculator' && <PercentageCalculator />}
+  {tool.id === 'discount-calculator' && <DiscountCalculator />}
+  {tool.id === 'attendance-calculator' && <AttendanceCalculator />}
+  {tool.id === 'cgpa-calculator' && <CgpaCalculator />}
+  {tool.id === 'fuel-cost-calculator' && <FuelCostCalculator />}
+  {tool.id === 'unit-converter' && <UnitConverter />}
+
+  {docs && (
+    <Fragment slot="explanation">
+      <h2>How to Use</h2>
+      <p>{docs.howTo}</p>
+
+      <h2>Formula</h2>
+      <p><code>{docs.formula}</code></p>
+
+      <h2>Worked Example</h2>
+      <p>{docs.example}</p>
+
+      <h2>Assumptions &amp; Notes</h2>
+      <p>{docs.note}</p>
+    </Fragment>
+  )}
+</ToolLayout>

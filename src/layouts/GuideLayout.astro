@@ -1,0 +1,30 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import Breadcrumb from '../components/common/Breadcrumb.astro';
+import AdSlot from '../components/monetization/AdSlot.astro';
+
+/**
+ * Educational Guide Layout — Composes BaseLayout.astro
+ * @prop {string} title
+ * @prop {string} description
+ */
+const { title, description } = Astro.props;
+
+const breadcrumbs = [
+  { label: 'Home', href: '/' },
+  { label: 'Guides', href: '/guides/' },
+  { label: title },
+];
+---
+
+<BaseLayout title={title} description={description}>
+  <article class="container section prose">
+    <Breadcrumb items={breadcrumbs} />
+    <header>
+      <h1>{title}</h1>
+      <p class="text-secondary">{description}</p>
+    </header>
+    <AdSlot placement="guide-inline" format="horizontal" />
+    <slot />
+  </article>
+</BaseLayout>

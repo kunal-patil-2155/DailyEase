@@ -1,0 +1,60 @@
+---
+import { isAdPlacementEnabled } from '../../lib/config/monetization.js';
+
+/**
+ * Provider-independent AdSlot container.
+ * Disabled by default (PUBLIC_ENABLE_ADS=false). Renders zero DOM when disabled.
+ * @prop {'home-between' | 'category-between' | 'tool-below' | 'guide-inline'} placement
+ * @prop {'horizontal' | 'rectangle' | 'responsive'} [format='horizontal']
+ * @prop {'all' | 'desktop' | 'mobile'} [viewport='all']
+ */
+const { placement, format = 'horizontal', viewport = 'all' } = Astro.props;
+const shouldRender = isAdPlacementEnabled(placement, Astro.url.pathname);
+---
+
+{shouldRender && (
+  <aside
+    class={`ad-slot ad-slot-${format} ad-viewport-${viewport}`}
+    data-placement={placement}
+    aria-label="Advertisement"
+  >
+    <span class="ad-label">Advertisement</span>
+  </aside>
+)}
+
+<style>
+  .ad-slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface-subtle);
+    margin-block: var(--space-8);
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    overflow: hidden;
+  }
+  .ad-slot-horizontal {
+    min-height: 90px;
+  }
+  .ad-slot-rectangle {
+    min-height: 250px;
+  }
+  .ad-slot-responsive {
+    min-height: 100px;
+  }
+  @media (min-width: 768px) {
+    .ad-slot-responsive {
+      min-height: 90px;
+    }
+    .ad-viewport-mobile {
+      display: none;
+    }
+  }
+  @media (max-width: 767px) {
+    .ad-viewport-desktop {
+      display: none;
+    }
+  }
+</style>

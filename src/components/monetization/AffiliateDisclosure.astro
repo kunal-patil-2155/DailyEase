@@ -1,0 +1,27 @@
+---
+/**
+ * Reusable Affiliate Disclosure Notice
+ * @prop {string} [text]
+ */
+const {
+  text = 'Disclosure: Links marked as affiliate links may earn DailyEase a commission at no extra cost to you.',
+} = Astro.props;
+---
+
+<p class="affiliate-disclosure text-secondary">
+  <span>{text}</span>{' '}
+  <a href="/affiliate-disclosure/">Read our Affiliate Disclosure</a>.
+</p>
+
+<style>
+  .affiliate-disclosure {
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    margin-bottom: var(--space-4);
+  }
+  .affiliate-disclosure a {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+</style>

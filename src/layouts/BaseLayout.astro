@@ -1,0 +1,75 @@
+---
+import '../styles/reset.css';
+import '../styles/tokens.css';
+import '../styles/global.css';
+import '../styles/components.css';
+import Header from '../components/common/Header.astro';
+import Footer from '../components/common/Footer.astro';
+import SearchModal from '../components/common/SearchModal.astro';
+
+/**
+ * Global HTML Shell Layout
+ * @prop {string} title
+ * @prop {string} description
+ * @prop {string} [canonicalUrl]
+ */
+const {
+  title = 'DailyEase — Everyday problems. One simple place to solve them.',
+  description = 'Free, privacy-conscious, local-first everyday calculators and utility tools.',
+  canonicalUrl,
+} = Astro.props;
+
+const canonical = canonicalUrl || new URL(Astro.url.pathname, Astro.site).toString();
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:site_name" content="DailyEase" />
+
+    <!-- Inline Theme Initialization (prevents FOUC & handles invalid/unavailable storage) -->
+    <script is:inline>
+      (function () {
+        var theme = null;
+        try {
+          var raw = window.localStorage.getItem('de_theme');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed === 'light' || parsed === 'dark') {
+              theme = parsed;
+            }
+          }
+        } catch (e) {}
+
+        if (!theme) {
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          theme = prefersDark ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+      })();
+    </script>
+  </head>
+  <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <Header />
+    <main id="main-content">
+      <slot />
+    </main>
+    <Footer />
+    <SearchModal />
+  </body>
+</html>

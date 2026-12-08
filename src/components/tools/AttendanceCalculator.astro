@@ -1,0 +1,131 @@
+---
+/**
+ * Attendance Calculator UI Component
+ */
+---
+
+<div class="calc-layout" id="att-calc">
+  <form class="card calc-form" novalidate>
+    <div class="calc-row-inline">
+      <div class="field-group">
+        <label class="field-label" for="att-attended">Classes Attended</label>
+        <div class="input-wrap">
+          <input id="att-attended" name="attended" type="number" inputmode="numeric" min="0" step="1" class="field-input" placeholder="e.g. 30" aria-describedby="att-attended-err" />
+        </div>
+        <p id="att-attended-err" class="field-error" data-error-for="attended" hidden></p>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="att-total">Total Classes Conducted</label>
+        <div class="input-wrap">
+          <input id="att-total" name="total" type="number" inputmode="numeric" min="1" step="1" class="field-input" placeholder="e.g. 45" aria-describedby="att-total-err" />
+        </div>
+        <p id="att-total-err" class="field-error" data-error-for="total" hidden></p>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="att-target">Target Attendance (%)</label>
+      <div class="input-wrap">
+        <input id="att-target" name="targetPercent" type="number" inputmode="decimal" min="1" max="99.9" step="any" value="75" class="field-input" aria-describedby="att-target-hint att-target-err" />
+        <span class="input-affix suffix" aria-hidden="true">%</span>
+      </div>
+      <p id="att-target-hint" class="field-hint">Default 75% is editable; check your institution's specific requirement.</p>
+      <p id="att-target-err" class="field-error" data-error-for="targetPercent" hidden></p>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Calculate Attendance</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Attendance Calculation Results">
+    <div id="att-empty" class="result-empty">
+      Enter classes attended, total classes conducted, and your target percentage.
+    </div>
+
+    <div id="att-results" hidden>
+      <div class="result-primary">
+        <div class="result-primary-label">Current Attendance</div>
+        <div id="att-current" class="result-primary-value">0%</div>
+      </div>
+
+      <div id="att-banner" class="result-status-banner"></div>
+
+      <div class="result-rows">
+        <div class="result-row">
+          <span class="result-row-label">Classes Attended / Total</span>
+          <span id="att-ratio" class="result-row-value">0 / 0</span>
+        </div>
+        <div class="result-row">
+          <span class="result-row-label">Target Threshold</span>
+          <span id="att-out-target" class="result-row-value">75%</span>
+        </div>
+      </div>
+
+      <div class="calc-actions">
+        <button type="button" id="att-copy" class="btn btn-secondary">Copy Result</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { calculateAttendance } from '../../lib/calculators/attendance.js';
+  import { formatPercent } from '../../lib/utils/format.js';
+  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('att-calc');
+  if (root) {
+    const form = root.querySelector('form');
+    const emptyEl = document.getElementById('att-empty');
+    const resultsEl = document.getElementById('att-results');
+    const bannerEl = document.getElementById('att-banner');
+    const copyBtn = document.getElementById('att-copy');
+    let lastSummary = '';
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      clearErrors(root);
+      const data = new FormData(form);
+      const res = calculateAttendance({
+        attended: data.get('attended'),
+        total: data.get('total'),
+        targetPercent: data.get('targetPercent'),
+      });
+
+      if (!res.ok) {
+        emptyEl.hidden = false;
+        resultsEl.hidden = true;
+        showFieldError(root, res.error.field, res.error.message);
+        return;
+      }
+
+      const d = res.data;
+      document.getElementById('att-current').textContent = formatPercent(d.currentPercent);
+      document.getElementById('att-ratio').textContent = `${d.attended} / ${d.total}`;
+      document.getElementById('att-out-target').textContent = formatPercent(d.targetPercent);
+
+      bannerEl.className = `result-status-banner ${d.status === 'safe' ? 'is-safe' : 'is-shortage'}`;
+      if (d.status === 'shortage') {
+        bannerEl.textContent = `Below target: Attend ${d.classesNeeded} consecutive class${d.classesNeeded === 1 ? '' : 'es'} to reach ${formatPercent(d.targetPercent)}.`;
+      } else {
+        bannerEl.textContent = `On track: You can miss up to ${d.classesCanMiss} upcoming class${d.classesCanMiss === 1 ? '' : 'es'} and stay at or above ${formatPercent(d.targetPercent)}.`;
+      }
+
+      lastSummary = `Attendance: ${formatPercent(d.currentPercent)} (${d.attended}/${d.total}) — ${bannerEl.textContent}`;
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    form.addEventListener('reset', () => {
+      clearErrors(root);
+      emptyEl.hidden = false;
+      resultsEl.hidden = true;
+      lastSummary = '';
+    });
+
+    bindCopyButton(copyBtn, () => lastSummary);
+  }
+</script>

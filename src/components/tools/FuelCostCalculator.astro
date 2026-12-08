@@ -1,0 +1,152 @@
+---
+/**
+ * Fuel Cost Calculator UI Component
+ */
+---
+
+<div class="calc-layout" id="fuel-calc">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="fuel-dist">One-Way Distance</label>
+      <div class="input-wrap">
+        <input id="fuel-dist" name="distanceKm" type="number" inputmode="decimal" min="0.1" step="any" class="field-input" placeholder="e.g. 300" aria-describedby="fuel-dist-err" />
+        <span class="input-affix suffix" aria-hidden="true">km</span>
+      </div>
+      <p id="fuel-dist-err" class="field-error" data-error-for="distanceKm" hidden></p>
+    </div>
+
+    <div class="calc-row-inline">
+      <div class="field-group">
+        <label class="field-label" for="fuel-mileage">Vehicle Mileage</label>
+        <div class="input-wrap">
+          <input id="fuel-mileage" name="mileageKmPerLitre" type="number" inputmode="decimal" min="0.1" step="any" class="field-input" placeholder="e.g. 15" aria-describedby="fuel-mileage-err" />
+          <span class="input-affix suffix" aria-hidden="true">km/L</span>
+        </div>
+        <p id="fuel-mileage-err" class="field-error" data-error-for="mileageKmPerLitre" hidden></p>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="fuel-price">Fuel Price (per Litre)</label>
+        <div class="input-wrap">
+          <span class="input-affix" aria-hidden="true">₹</span>
+          <input id="fuel-price" name="fuelPricePerLitre" type="number" inputmode="decimal" min="0.1" step="any" class="field-input" placeholder="e.g. 100" aria-describedby="fuel-price-err" />
+        </div>
+        <p id="fuel-price-err" class="field-error" data-error-for="fuelPricePerLitre" hidden></p>
+      </div>
+    </div>
+
+    <div class="calc-row-inline">
+      <div class="field-group">
+        <label class="field-label" for="fuel-pax">Passengers</label>
+        <div class="input-wrap">
+          <input id="fuel-pax" name="passengers" type="number" inputmode="numeric" min="1" step="1" value="1" class="field-input" aria-describedby="fuel-pax-err" />
+        </div>
+        <p id="fuel-pax-err" class="field-error" data-error-for="passengers" hidden></p>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="fuel-trip-type">Trip Type</label>
+        <select id="fuel-trip-type" name="isReturnTrip" class="field-select field-select-standalone">
+          <option value="false" selected>One-Way</option>
+          <option value="true">Round Trip (×2 distance)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Calculate Fuel Cost</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Fuel Cost Calculation Results">
+    <div id="fuel-empty" class="result-empty">
+      Enter distance, vehicle mileage, and current fuel price to estimate your trip fuel cost.
+    </div>
+
+    <div id="fuel-results" hidden>
+      <div class="result-primary">
+        <div class="result-primary-label">Estimated Total Fuel Cost</div>
+        <div id="fuel-out-total" class="result-primary-value">₹0</div>
+      </div>
+
+      <div class="result-rows">
+        <div class="result-row">
+          <span class="result-row-label">Total Distance</span>
+          <span id="fuel-out-dist" class="result-row-value">0 km</span>
+        </div>
+        <div class="result-row">
+          <span class="result-row-label">Fuel Required</span>
+          <span id="fuel-out-litres" class="result-row-value">0 L</span>
+        </div>
+        <div class="result-row">
+          <span class="result-row-label">Cost per Person</span>
+          <span id="fuel-out-pax" class="result-row-value">₹0</span>
+        </div>
+        <div class="result-row">
+          <span class="result-row-label">Cost per Kilometre</span>
+          <span id="fuel-out-km" class="result-row-value">₹0</span>
+        </div>
+      </div>
+
+      <div class="calc-actions">
+        <button type="button" id="fuel-copy" class="btn btn-secondary">Copy Result</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { calculateFuelCost } from '../../lib/calculators/fuel-cost.js';
+  import { formatINR, formatNumber } from '../../lib/utils/format.js';
+  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('fuel-calc');
+  if (root) {
+    const form = root.querySelector('form');
+    const emptyEl = document.getElementById('fuel-empty');
+    const resultsEl = document.getElementById('fuel-results');
+    const copyBtn = document.getElementById('fuel-copy');
+    let lastSummary = '';
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      clearErrors(root);
+      const data = new FormData(form);
+      const res = calculateFuelCost({
+        distanceKm: data.get('distanceKm'),
+        mileageKmPerLitre: data.get('mileageKmPerLitre'),
+        fuelPricePerLitre: data.get('fuelPricePerLitre'),
+        passengers: data.get('passengers'),
+        isReturnTrip: data.get('isReturnTrip') === 'true',
+      });
+
+      if (!res.ok) {
+        emptyEl.hidden = false;
+        resultsEl.hidden = true;
+        showFieldError(root, res.error.field, res.error.message);
+        return;
+      }
+
+      const d = res.data;
+      document.getElementById('fuel-out-total').textContent = formatINR(d.totalCost);
+      document.getElementById('fuel-out-dist').textContent = `${formatNumber(d.effectiveDistanceKm)} km`;
+      document.getElementById('fuel-out-litres').textContent = `${formatNumber(d.fuelRequiredLitres)} L`;
+      document.getElementById('fuel-out-pax').textContent = formatINR(d.costPerPerson);
+      document.getElementById('fuel-out-km').textContent = `${formatINR(d.costPerKm)} / km`;
+
+      lastSummary = `Trip Fuel: ${formatNumber(d.fuelRequiredLitres)} L | Total Cost: ${formatINR(d.totalCost)} | Per Person: ${formatINR(d.costPerPerson)}`;
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    form.addEventListener('reset', () => {
+      clearErrors(root);
+      emptyEl.hidden = false;
+      resultsEl.hidden = true;
+      lastSummary = '';
+    });
+
+    bindCopyButton(copyBtn, () => lastSummary);
+  }
+</script>

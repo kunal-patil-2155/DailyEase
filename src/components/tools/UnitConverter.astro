@@ -1,0 +1,177 @@
+---
+import { UNIT_CATEGORIES } from '../../lib/calculators/unit-converter.js';
+
+const categoryKeys = Object.keys(UNIT_CATEGORIES);
+---
+
+<div class="calc-layout" id="unit-calc">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="unit-category">Category</label>
+      <select id="unit-category" name="category" class="field-select field-select-standalone">
+        {categoryKeys.map((key) => (
+          <option value={key}>{UNIT_CATEGORIES[key].label}</option>
+        ))}
+      </select>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="unit-value">Value to Convert</label>
+      <div class="input-wrap">
+        <input id="unit-value" name="value" type="number" inputmode="decimal" step="any" class="field-input" placeholder="e.g. 10" aria-describedby="unit-value-err" />
+      </div>
+      <p id="unit-value-err" class="field-error" data-error-for="value" hidden></p>
+    </div>
+
+    <div class="calc-row-inline">
+      <div class="field-group">
+        <label class="field-label" for="unit-from">From</label>
+        <select id="unit-from" name="fromUnit" class="field-select field-select-standalone"></select>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="unit-to">To</label>
+        <select id="unit-to" name="toUnit" class="field-select field-select-standalone"></select>
+      </div>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Convert</button>
+      <button type="button" id="unit-swap" class="btn btn-secondary">Swap Units</button>
+      <button type="reset" class="btn btn-ghost">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Unit Conversion Results">
+    <div id="unit-empty" class="result-empty">
+      Select a category, choose units, and enter a number to convert offline.
+    </div>
+
+    <div id="unit-results" hidden>
+      <div class="result-primary">
+        <div id="unit-out-label" class="result-primary-label">Converted Value</div>
+        <div id="unit-out-val" class="result-primary-value">0</div>
+      </div>
+
+      <div class="calc-actions">
+        <button type="button" id="unit-copy" class="btn btn-secondary">Copy Result</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { UNIT_CATEGORIES, convertUnit } from '../../lib/calculators/unit-converter.js';
+  import { formatPrecision } from '../../lib/utils/format.js';
+  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('unit-calc');
+  if (root) {
+    const form = root.querySelector('form');
+    const catSelect = document.getElementById('unit-category');
+    const fromSelect = document.getElementById('unit-from');
+    const toSelect = document.getElementById('unit-to');
+    const valueInput = document.getElementById('unit-value');
+    const swapBtn = document.getElementById('unit-swap');
+    const emptyEl = document.getElementById('unit-empty');
+    const resultsEl = document.getElementById('unit-results');
+    const copyBtn = document.getElementById('unit-copy');
+    let lastSummary = '';
+
+    const populateUnits = (category) => {
+      const units = UNIT_CATEGORIES[category]?.units || {};
+      const entries = Object.entries(units);
+      fromSelect.replaceChildren();
+      toSelect.replaceChildren();
+
+      entries.forEach(([key, meta]) => {
+        const opt1 = document.createElement('option');
+        opt1.value = key;
+        opt1.textContent = meta.label;
+        fromSelect.appendChild(opt1);
+
+        const opt2 = document.createElement('option');
+        opt2.value = key;
+        opt2.textContent = meta.label;
+        toSelect.appendChild(opt2);
+      });
+
+      if (entries.length > 1) {
+        toSelect.selectedIndex = 1;
+      }
+    };
+
+    populateUnits(catSelect.value);
+
+    const runConversion = () => {
+      clearErrors(root);
+      if (valueInput.value === '') {
+        emptyEl.hidden = false;
+        resultsEl.hidden = true;
+        return;
+      }
+
+      const res = convertUnit({
+        category: catSelect.value,
+        fromUnit: fromSelect.value,
+        toUnit: toSelect.value,
+        value: valueInput.value,
+      });
+
+      if (!res.ok) {
+        emptyEl.hidden = false;
+        resultsEl.hidden = true;
+        showFieldError(root, res.error.field, res.error.message);
+        return;
+      }
+
+      const d = res.data;
+      const fromLabel = UNIT_CATEGORIES[d.category].units[d.fromUnit].label;
+      const toLabel = UNIT_CATEGORIES[d.category].units[d.toUnit].label;
+      const formatted = formatPrecision(d.result);
+
+      document.getElementById('unit-out-label').textContent = `${d.inputValue} ${fromLabel} =`;
+      document.getElementById('unit-out-val').textContent = `${formatted} ${toLabel}`;
+      lastSummary = `${d.inputValue} ${fromLabel} = ${formatted} ${toLabel}`;
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    };
+
+    catSelect.addEventListener('change', () => {
+      populateUnits(catSelect.value);
+      runConversion();
+    });
+
+    fromSelect.addEventListener('change', runConversion);
+    toSelect.addEventListener('change', runConversion);
+    valueInput.addEventListener('input', runConversion);
+
+    swapBtn.addEventListener('click', () => {
+      const prevFrom = fromSelect.value;
+      fromSelect.value = toSelect.value;
+      toSelect.value = prevFrom;
+      runConversion();
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (valueInput.value === '') {
+        showFieldError(root, 'value', 'Enter a valid numeric value to convert.');
+        return;
+      }
+      runConversion();
+    });
+
+    form.addEventListener('reset', () => {
+      setTimeout(() => {
+        populateUnits(catSelect.value);
+        clearErrors(root);
+        emptyEl.hidden = false;
+        resultsEl.hidden = true;
+        lastSummary = '';
+      }, 0);
+    });
+
+    bindCopyButton(copyBtn, () => lastSummary);
+  }
+</script>

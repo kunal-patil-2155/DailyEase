@@ -1,0 +1,38 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Breadcrumb from '../components/common/Breadcrumb.astro';
+
+const breadcrumbs = [
+  { label: 'Home', href: '/' },
+  { label: 'Terms of Use' },
+];
+---
+
+<BaseLayout
+  title="Terms of Use — DailyEase"
+  description="Terms of Use and informational disclaimers for DailyEase."
+>
+  <div class="container section prose">
+    <Breadcrumb items={breadcrumbs} />
+    <h1>Terms of Use</h1>
+    <p><em>Initial draft — subject to legal review prior to public launch.</em></p>
+
+    <h2>1. Informational Estimates Only</h2>
+    <p>
+      All calculators, planners, and converters provided on DailyEase are for general informational and
+      educational purposes only. Results are estimates and should not be treated as financial, tax, legal,
+      or academic advice.
+    </p>
+
+    <h2>2. Verify Official Rules</h2>
+    <p>
+      Loan terms, GST applicability, and university attendance or grading rules vary by institution and
+      jurisdiction. Always verify important calculations with your bank, tax advisor, or educational institution.
+    </p>
+
+    <h2>3. No Warranty</h2>
+    <p>
+      DailyEase is provided on an "as-is" and "as-available" basis without warranties of any kind.
+    </p>
+  </div>
+</BaseLayout>

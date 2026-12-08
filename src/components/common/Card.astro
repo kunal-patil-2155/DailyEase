@@ -1,0 +1,19 @@
+---
+/**
+ * Reusable Card Component (renders as <a> when href is provided, <div> otherwise)
+ * @prop {string} [href]
+ * @prop {string} [class]
+ */
+const { href, class: className = '', ...rest } = Astro.props;
+const classes = `card ${className}`.trim();
+---
+
+{href ? (
+  <a href={href} class={classes} {...rest}>
+    <slot />
+  </a>
+) : (
+  <div class={classes} {...rest}>
+    <slot />
+  </div>
+)}

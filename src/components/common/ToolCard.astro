@@ -1,0 +1,51 @@
+---
+import Card from './Card.astro';
+import { getCategoryById } from '../../data/categories.js';
+
+/**
+ * Tool Card Component — renders consistent card from central registry.
+ * Only links to /tools/[id]/ if status === 'live'; otherwise renders non-clickable card with Coming Soon badge.
+ * @prop {import('../../data/tools.js').ToolEntry} tool
+ */
+const { tool } = Astro.props;
+const isLive = tool.status === 'live';
+const category = getCategoryById(tool.categoryId);
+const href = isLive ? `/tools/${tool.id}/` : undefined;
+---
+
+<Card href={href} class={`tool-card ${isLive ? 'is-live' : 'is-upcoming'}`}>
+  <div class="tool-card-top">
+    <span class="tool-card-category">{category?.name}</span>
+    <span class={`badge ${isLive ? 'badge-success' : 'badge-neutral'}`}>
+      {isLive ? 'Live' : 'Coming Soon'}
+    </span>
+  </div>
+  <h3 class="tool-card-title">{tool.name}</h3>
+  <p class="tool-card-desc text-secondary">{tool.shortDescription}</p>
+</Card>
+
+<style>
+  .tool-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .tool-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .tool-card-category {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--color-accent);
+  }
+  .tool-card-title {
+    font-size: var(--text-lg);
+  }
+  .tool-card-desc {
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+</style>

@@ -1,0 +1,159 @@
+---
+/**
+ * Percentage Calculator UI Component
+ */
+---
+
+<div class="calc-layout" id="pct-calc">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="pct-mode">Calculation Mode</label>
+      <select id="pct-mode" name="mode" class="field-select field-select-standalone">
+        <option value="of">What is X% of Y?</option>
+        <option value="isWhatPercent">X is what % of Y?</option>
+        <option value="change">Percentage change from X to Y</option>
+      </select>
+    </div>
+
+    <div class="calc-row-inline">
+      <div class="field-group">
+        <label id="pct-x-label" class="field-label" for="pct-x">Percentage (X%)</label>
+        <div class="input-wrap">
+          <input id="pct-x" name="x" type="number" inputmode="decimal" step="any" class="field-input" placeholder="e.g. 15" aria-describedby="pct-x-err" />
+        </div>
+        <p id="pct-x-err" class="field-error" data-error-for="x" hidden></p>
+      </div>
+
+      <div class="field-group">
+        <label id="pct-y-label" class="field-label" for="pct-y">Value (Y)</label>
+        <div class="input-wrap">
+          <input id="pct-y" name="y" type="number" inputmode="decimal" step="any" class="field-input" placeholder="e.g. 200" aria-describedby="pct-y-err" />
+        </div>
+        <p id="pct-y-err" class="field-error" data-error-for="y" hidden></p>
+      </div>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Calculate</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Percentage Calculation Results">
+    <div id="pct-empty" class="result-empty">
+      Choose a mode and enter values X and Y to calculate.
+    </div>
+
+    <div id="pct-results" hidden>
+      <div class="result-primary">
+        <div id="pct-out-label" class="result-primary-label">Result</div>
+        <div id="pct-out-val" class="result-primary-value">0</div>
+      </div>
+
+      <div id="pct-extra-rows" class="result-rows" hidden>
+        <div class="result-row">
+          <span class="result-row-label">Absolute Difference</span>
+          <span id="pct-diff" class="result-row-value">0</span>
+        </div>
+        <div class="result-row">
+          <span class="result-row-label">Direction</span>
+          <span id="pct-dir" class="result-row-value">—</span>
+        </div>
+      </div>
+
+      <div class="calc-actions">
+        <button type="button" id="pct-copy" class="btn btn-secondary">Copy Result</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { calculatePercentage } from '../../lib/calculators/percentage.js';
+  import { formatNumber, formatPercent } from '../../lib/utils/format.js';
+  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('pct-calc');
+  if (root) {
+    const form = root.querySelector('form');
+    const modeEl = document.getElementById('pct-mode');
+    const xLabel = document.getElementById('pct-x-label');
+    const yLabel = document.getElementById('pct-y-label');
+    const emptyEl = document.getElementById('pct-empty');
+    const resultsEl = document.getElementById('pct-results');
+    const extraRows = document.getElementById('pct-extra-rows');
+    const copyBtn = document.getElementById('pct-copy');
+    let lastSummary = '';
+
+    const updateLabels = () => {
+      const m = modeEl.value;
+      if (m === 'of') {
+        xLabel.textContent = 'Percentage (X%)';
+        yLabel.textContent = 'Of Value (Y)';
+      } else if (m === 'isWhatPercent') {
+        xLabel.textContent = 'Part Value (X)';
+        yLabel.textContent = 'Total Value (Y)';
+      } else {
+        xLabel.textContent = 'Initial Value (X)';
+        yLabel.textContent = 'New Value (Y)';
+      }
+    };
+
+    modeEl.addEventListener('change', () => {
+      updateLabels();
+      clearErrors(root);
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      clearErrors(root);
+      const data = new FormData(form);
+      const res = calculatePercentage({
+        mode: data.get('mode'),
+        x: data.get('x'),
+        y: data.get('y'),
+      });
+
+      if (!res.ok) {
+        emptyEl.hidden = false;
+        resultsEl.hidden = true;
+        showFieldError(root, res.error.field, res.error.message);
+        return;
+      }
+
+      const d = res.data;
+      if (d.mode === 'of') {
+        document.getElementById('pct-out-label').textContent = `${formatNumber(d.x)}% of ${formatNumber(d.y)}`;
+        document.getElementById('pct-out-val').textContent = formatNumber(d.result);
+        extraRows.hidden = true;
+        lastSummary = `${formatNumber(d.x)}% of ${formatNumber(d.y)} = ${formatNumber(d.result)}`;
+      } else if (d.mode === 'isWhatPercent') {
+        document.getElementById('pct-out-label').textContent = `${formatNumber(d.x)} out of ${formatNumber(d.y)}`;
+        document.getElementById('pct-out-val').textContent = formatPercent(d.result);
+        extraRows.hidden = true;
+        lastSummary = `${formatNumber(d.x)} is ${formatPercent(d.result)} of ${formatNumber(d.y)}`;
+      } else {
+        document.getElementById('pct-out-label').textContent = 'Percentage Change';
+        document.getElementById('pct-out-val').textContent = formatPercent(d.result);
+        document.getElementById('pct-diff').textContent = formatNumber(d.difference);
+        document.getElementById('pct-dir').textContent =
+          d.direction === 'increase' ? 'Increase' : d.direction === 'decrease' ? 'Decrease' : 'No change';
+        extraRows.hidden = false;
+        lastSummary = `Change from ${formatNumber(d.x)} to ${formatNumber(d.y)}: ${formatPercent(d.result)} (${d.direction})`;
+      }
+
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    form.addEventListener('reset', () => {
+      clearErrors(root);
+      setTimeout(updateLabels, 0);
+      emptyEl.hidden = false;
+      resultsEl.hidden = true;
+      lastSummary = '';
+    });
+
+    bindCopyButton(copyBtn, () => lastSummary);
+  }
+</script>

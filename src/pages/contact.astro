@@ -1,0 +1,29 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Breadcrumb from '../components/common/Breadcrumb.astro';
+
+const contactEmail = import.meta.env.PUBLIC_CONTACT_EMAIL || 'contact@example.com';
+const breadcrumbs = [
+  { label: 'Home', href: '/' },
+  { label: 'Contact' },
+];
+---
+
+<BaseLayout
+  title="Contact — DailyEase"
+  description="Get in touch with DailyEase for feedback, bug reports, or tool suggestions."
+>
+  <div class="container section prose">
+    <Breadcrumb items={breadcrumbs} />
+    <h1>Contact</h1>
+    <p>
+      Have feedback, a bug report, or a suggestion for a new everyday utility? You can reach us via email:
+    </p>
+    <p>
+      <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
+    </p>
+    <p class="text-secondary">
+      <em>Note: This contact address is a configurable placeholder (<code>PUBLIC_CONTACT_EMAIL</code>) for development and will be updated prior to public launch.</em>
+    </p>
+  </div>
+</BaseLayout>

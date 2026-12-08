@@ -1,0 +1,157 @@
+---
+/**
+ * Discount Calculator UI Component
+ */
+---
+
+<div class="calc-layout" id="disc-calc">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <span class="field-label">Calculation Mode</span>
+      <div class="segmented-control" role="group" aria-label="Discount Mode">
+        <button type="button" class="segmented-btn" data-disc-mode="byPercent" aria-pressed="true">Find Final Price</button>
+        <button type="button" class="segmented-btn" data-disc-mode="byFinalPrice" aria-pressed="false">Find Discount %</button>
+      </div>
+      <input type="hidden" name="mode" value="byPercent" />
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="disc-orig">Original Price</label>
+      <div class="input-wrap">
+        <span class="input-affix" aria-hidden="true">₹</span>
+        <input id="disc-orig" name="originalPrice" type="number" inputmode="decimal" min="0.01" step="any" class="field-input" placeholder="e.g. 2000" aria-describedby="disc-orig-err" />
+      </div>
+      <p id="disc-orig-err" class="field-error" data-error-for="originalPrice" hidden></p>
+    </div>
+
+    <div class="field-group" id="disc-pct-group">
+      <label class="field-label" for="disc-pct">Discount Percentage</label>
+      <div class="input-wrap">
+        <input id="disc-pct" name="discountPercent" type="number" inputmode="decimal" min="0" max="100" step="any" class="field-input" placeholder="e.g. 25" aria-describedby="disc-pct-err" />
+        <span class="input-affix suffix" aria-hidden="true">%</span>
+      </div>
+      <p id="disc-pct-err" class="field-error" data-error-for="discountPercent" hidden></p>
+    </div>
+
+    <div class="field-group" id="disc-final-group" hidden>
+      <label class="field-label" for="disc-final">Final Selling Price</label>
+      <div class="input-wrap">
+        <span class="input-affix" aria-hidden="true">₹</span>
+        <input id="disc-final" name="finalPrice" type="number" inputmode="decimal" min="0" step="any" class="field-input" placeholder="e.g. 1500" aria-describedby="disc-final-err" />
+      </div>
+      <p id="disc-final-err" class="field-error" data-error-for="finalPrice" hidden></p>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Calculate Discount</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Discount Calculation Results">
+    <div id="disc-empty" class="result-empty">
+      Enter the original price and discount details to see your final price and savings.
+    </div>
+
+    <div id="disc-results" hidden>
+      <div class="result-primary">
+        <div id="disc-primary-label" class="result-primary-label">Final Price</div>
+        <div id="disc-primary-val" class="result-primary-value">₹0</div>
+      </div>
+
+      <div class="result-rows">
+        <div class="result-row">
+          <span class="result-row-label">Original Price</span>
+          <span id="disc-out-orig" class="result-row-value">₹0</span>
+        </div>
+        <div class="result-row">
+          <span class="result-row-label">Total Savings (Discount)</span>
+          <span id="disc-out-save" class="result-row-value">₹0</span>
+        </div>
+        <div class="result-row">
+          <span class="result-row-label">Discount Percentage</span>
+          <span id="disc-out-pct" class="result-row-value">0%</span>
+        </div>
+      </div>
+
+      <div class="calc-actions">
+        <button type="button" id="disc-copy" class="btn btn-secondary">Copy Result</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { calculateDiscount } from '../../lib/calculators/discount.js';
+  import { formatINR, formatPercent } from '../../lib/utils/format.js';
+  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('disc-calc');
+  if (root) {
+    const form = root.querySelector('form');
+    const modeInput = form.querySelector('input[name="mode"]');
+    const pctGroup = document.getElementById('disc-pct-group');
+    const finalGroup = document.getElementById('disc-final-group');
+    const emptyEl = document.getElementById('disc-empty');
+    const resultsEl = document.getElementById('disc-results');
+    const copyBtn = document.getElementById('disc-copy');
+    let lastSummary = '';
+
+    const setMode = (mode) => {
+      modeInput.value = mode;
+      root.querySelectorAll('[data-disc-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.discMode === mode)));
+      pctGroup.hidden = mode !== 'byPercent';
+      finalGroup.hidden = mode !== 'byFinalPrice';
+      clearErrors(root);
+    };
+
+    root.querySelectorAll('[data-disc-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => setMode(btn.dataset.discMode));
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      clearErrors(root);
+      const data = new FormData(form);
+      const res = calculateDiscount({
+        mode: data.get('mode'),
+        originalPrice: data.get('originalPrice'),
+        discountPercent: data.get('discountPercent'),
+        finalPrice: data.get('finalPrice'),
+      });
+
+      if (!res.ok) {
+        emptyEl.hidden = false;
+        resultsEl.hidden = true;
+        showFieldError(root, res.error.field, res.error.message);
+        return;
+      }
+
+      const d = res.data;
+      if (d.mode === 'byPercent') {
+        document.getElementById('disc-primary-label').textContent = 'Final Selling Price';
+        document.getElementById('disc-primary-val').textContent = formatINR(d.finalPrice);
+      } else {
+        document.getElementById('disc-primary-label').textContent = 'Discount Percentage';
+        document.getElementById('disc-primary-val').textContent = formatPercent(d.discountPercent);
+      }
+
+      document.getElementById('disc-out-orig').textContent = formatINR(d.originalPrice);
+      document.getElementById('disc-out-save').textContent = formatINR(d.discountAmount);
+      document.getElementById('disc-out-pct').textContent = formatPercent(d.discountPercent);
+
+      lastSummary = `Original: ${formatINR(d.originalPrice)} | Discount: ${formatPercent(d.discountPercent)} (${formatINR(d.discountAmount)}) | Final: ${formatINR(d.finalPrice)}`;
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    form.addEventListener('reset', () => {
+      setMode('byPercent');
+      emptyEl.hidden = false;
+      resultsEl.hidden = true;
+      lastSummary = '';
+    });
+
+    bindCopyButton(copyBtn, () => lastSummary);
+  }
+</script>

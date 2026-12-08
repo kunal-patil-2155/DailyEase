@@ -1,0 +1,30 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Breadcrumb from '../components/common/Breadcrumb.astro';
+
+const breadcrumbs = [
+  { label: 'Home', href: '/' },
+  { label: 'About' },
+];
+---
+
+<BaseLayout
+  title="About DailyEase — Everyday Utility Platform"
+  description="Learn about DailyEase, our local-first privacy approach, and our focus on simple everyday utilities."
+>
+  <div class="container section prose">
+    <Breadcrumb items={breadcrumbs} />
+    <h1>About DailyEase</h1>
+    <p>
+      <strong>DailyEase</strong> (<em>"Everyday problems. One simple place to solve them."</em>) is a
+      lightweight, privacy-conscious utility platform designed for everyday calculations, planning,
+      and conversions.
+    </p>
+    <h2>Our Design Philosophy</h2>
+    <ul>
+      <li><strong>Local-First:</strong> Tools are built to run directly in your browser without sending your personal numbers to a backend server.</li>
+      <li><strong>No Account Required:</strong> Use any tool immediately without signing up or sharing personal contact details.</li>
+      <li><strong>India-First Context:</strong> Designed around Indian numbering, GST structures, college attendance norms, and everyday needs.</li>
+    </ul>
+  </div>
+</BaseLayout>

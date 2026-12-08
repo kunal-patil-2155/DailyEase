@@ -1,0 +1,185 @@
+---
+/**
+ * GST Calculator UI Component
+ */
+---
+
+<div class="calc-layout" id="gst-calc">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <span class="field-label">Calculation Mode</span>
+      <div class="segmented-control" role="group" aria-label="GST Mode">
+        <button type="button" class="segmented-btn" data-gst-mode="exclusive" aria-pressed="true">Add GST (Exclusive)</button>
+        <button type="button" class="segmented-btn" data-gst-mode="inclusive" aria-pressed="false">Remove GST (Inclusive)</button>
+      </div>
+      <input type="hidden" name="mode" value="exclusive" />
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="gst-amount">Amount</label>
+      <div class="input-wrap">
+        <span class="input-affix" aria-hidden="true">₹</span>
+        <input id="gst-amount" name="amount" type="number" inputmode="decimal" min="0.01" step="any" class="field-input" placeholder="e.g. 1000" aria-describedby="gst-amount-err" />
+      </div>
+      <p id="gst-amount-err" class="field-error" data-error-for="amount" hidden></p>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="gst-rate">GST Rate (%)</label>
+      <div class="segmented-control" aria-label="Common GST Rate Presets">
+        <button type="button" class="segmented-btn" data-gst-preset="5" aria-pressed="false">5%</button>
+        <button type="button" class="segmented-btn" data-gst-preset="12" aria-pressed="false">12%</button>
+        <button type="button" class="segmented-btn" data-gst-preset="18" aria-pressed="true">18%</button>
+        <button type="button" class="segmented-btn" data-gst-preset="28" aria-pressed="false">28%</button>
+      </div>
+      <div class="input-wrap">
+        <input id="gst-rate" name="gstRate" type="number" inputmode="decimal" min="0" max="100" step="any" value="18" class="field-input" aria-describedby="gst-rate-err" />
+        <span class="input-affix suffix" aria-hidden="true">%</span>
+      </div>
+      <p id="gst-rate-err" class="field-error" data-error-for="gstRate" hidden></p>
+    </div>
+
+    <div class="field-group">
+      <span class="field-label">Supply Type</span>
+      <div class="segmented-control" role="group" aria-label="Supply Type">
+        <button type="button" class="segmented-btn" data-supply="intra" aria-pressed="true">Intra-state (CGST + SGST)</button>
+        <button type="button" class="segmented-btn" data-supply="inter" aria-pressed="false">Inter-state (IGST)</button>
+      </div>
+      <input type="hidden" name="supplyType" value="intra" />
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Calculate GST</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="GST Calculation Results">
+    <div id="gst-empty" class="result-empty">
+      Enter an amount and GST rate to view the taxable value and tax breakdown.
+    </div>
+
+    <div id="gst-results" hidden>
+      <div class="result-primary">
+        <div class="result-primary-label">Final Amount</div>
+        <div id="gst-total" class="result-primary-value">₹0</div>
+      </div>
+
+      <div class="result-rows">
+        <div class="result-row">
+          <span class="result-row-label">Original / Net Taxable Value</span>
+          <span id="gst-net" class="result-row-value">₹0</span>
+        </div>
+        <div class="result-row">
+          <span class="result-row-label">Total GST</span>
+          <span id="gst-tax" class="result-row-value">₹0</span>
+        </div>
+        <div class="result-row" id="gst-row-cgst">
+          <span class="result-row-label">CGST (50%)</span>
+          <span id="gst-cgst" class="result-row-value">₹0</span>
+        </div>
+        <div class="result-row" id="gst-row-sgst">
+          <span class="result-row-label">SGST (50%)</span>
+          <span id="gst-sgst" class="result-row-value">₹0</span>
+        </div>
+        <div class="result-row" id="gst-row-igst" hidden>
+          <span class="result-row-label">IGST (100%)</span>
+          <span id="gst-igst" class="result-row-value">₹0</span>
+        </div>
+      </div>
+
+      <div class="calc-actions">
+        <button type="button" id="gst-copy" class="btn btn-secondary">Copy Result</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { calculateGst } from '../../lib/calculators/gst.js';
+  import { formatINR } from '../../lib/utils/format.js';
+  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('gst-calc');
+  if (root) {
+    const form = root.querySelector('form');
+    const modeInput = form.querySelector('input[name="mode"]');
+    const supplyInput = form.querySelector('input[name="supplyType"]');
+    const rateInput = document.getElementById('gst-rate');
+    const emptyEl = document.getElementById('gst-empty');
+    const resultsEl = document.getElementById('gst-results');
+    const copyBtn = document.getElementById('gst-copy');
+    let lastSummary = '';
+
+    root.querySelectorAll('[data-gst-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        modeInput.value = btn.dataset.gstMode;
+        root.querySelectorAll('[data-gst-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      });
+    });
+
+    root.querySelectorAll('[data-supply]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        supplyInput.value = btn.dataset.supply;
+        root.querySelectorAll('[data-supply]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      });
+    });
+
+    root.querySelectorAll('[data-gst-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        rateInput.value = btn.dataset.gstPreset;
+        root.querySelectorAll('[data-gst-preset]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      });
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      clearErrors(root);
+      const data = new FormData(form);
+      const res = calculateGst({
+        amount: data.get('amount'),
+        gstRate: data.get('gstRate'),
+        mode: data.get('mode'),
+        supplyType: data.get('supplyType'),
+      });
+
+      if (!res.ok) {
+        emptyEl.hidden = false;
+        resultsEl.hidden = true;
+        showFieldError(root, res.error.field, res.error.message);
+        return;
+      }
+
+      const d = res.data;
+      document.getElementById('gst-total').textContent = formatINR(d.totalAmount);
+      document.getElementById('gst-net').textContent = formatINR(d.netAmount);
+      document.getElementById('gst-tax').textContent = formatINR(d.gstAmount);
+      document.getElementById('gst-cgst').textContent = formatINR(d.cgst);
+      document.getElementById('gst-sgst').textContent = formatINR(d.sgst);
+      document.getElementById('gst-igst').textContent = formatINR(d.igst);
+
+      const isIntra = d.supplyType === 'intra';
+      document.getElementById('gst-row-cgst').hidden = !isIntra;
+      document.getElementById('gst-row-sgst').hidden = !isIntra;
+      document.getElementById('gst-row-igst').hidden = isIntra;
+
+      lastSummary = `Net: ${formatINR(d.netAmount)} | GST (${d.gstRate}%): ${formatINR(d.gstAmount)} | Final: ${formatINR(d.totalAmount)}`;
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    form.addEventListener('reset', () => {
+      clearErrors(root);
+      modeInput.value = 'exclusive';
+      supplyInput.value = 'intra';
+      root.querySelectorAll('[data-gst-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.gstMode === 'exclusive')));
+      root.querySelectorAll('[data-supply]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.supply === 'intra')));
+      root.querySelectorAll('[data-gst-preset]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.gstPreset === '18')));
+      emptyEl.hidden = false;
+      resultsEl.hidden = true;
+      lastSummary = '';
+    });
+
+    bindCopyButton(copyBtn, () => lastSummary);
+  }
+</script>

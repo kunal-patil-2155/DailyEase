@@ -1,0 +1,46 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Breadcrumb from '../components/common/Breadcrumb.astro';
+
+const breadcrumbs = [
+  { label: 'Home', href: '/' },
+  { label: 'Affiliate Disclosure' },
+];
+---
+
+<BaseLayout
+  title="Affiliate Disclosure — DailyEase"
+  description="Transparency statement regarding future affiliate links and advertising separation on DailyEase."
+>
+  <div class="container section prose">
+    <Breadcrumb items={breadcrumbs} />
+    <h1>Affiliate Disclosure</h1>
+    <p><em>Initial draft — subject to legal review prior to enabling affiliate links or advertising.</em></p>
+
+    <h2>1. How DailyEase Remains Free</h2>
+    <p>
+      DailyEase is a free everyday utility platform. To support ongoing hosting and maintenance, future
+      versions of DailyEase may display advertisements or include clearly labeled affiliate links to relevant
+      products or services.
+    </p>
+
+    <h2>2. Commissions &amp; No Extra Cost</h2>
+    <p>
+      If affiliate links are enabled and you choose to click one and complete a qualifying action, DailyEase may
+      earn a commission from the merchant. Using an affiliate link does not increase the price you pay, where
+      applicable under the merchant's standard pricing.
+    </p>
+
+    <h2>3. Separation from Calculators &amp; Informational Content</h2>
+    <p>
+      Sponsored placements and affiliate links will always be clearly labeled and kept separate from
+      calculator inputs, formulas, and results. Compensation does not influence calculation outputs.
+    </p>
+
+    <h2>4. Current Status</h2>
+    <p>
+      Display advertising and affiliate integrations are currently disabled in this release. No active
+      affiliate links or advertising networks are running.
+    </p>
+  </div>
+</BaseLayout>
