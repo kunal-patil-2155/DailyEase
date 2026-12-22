@@ -1,0 +1,18 @@
+{
+  "name": "DailyEase",
+  "short_name": "DailyEase",
+  "description": "Free, privacy-conscious, local-first everyday calculators and utility tools.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#2563EB",
+  "background_color": "#F8FAFC",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

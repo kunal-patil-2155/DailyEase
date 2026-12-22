@@ -71,6 +71,7 @@ const { toolId, toolName, fields = [], submitLabel = 'Calculate', emptyText = 'E
         <button type="button" class="btn btn-secondary" data-ft-copy>Copy Result</button>
         <button type="button" class="btn btn-secondary" data-ft-share>Share Link</button>
         <button type="button" class="btn btn-ghost" data-ft-print>Print</button>
+        <button type="button" class="btn btn-secondary" data-ft-transfer hidden></button>
       </div>
     </div>
   </section>
@@ -83,6 +84,76 @@ const { toolId, toolName, fields = [], submitLabel = 'Calculate', emptyText = 'E
   import { calculateElectricityCost, calculateApplianceConsumption, calculatePaintQuantity, calculateRoomArea, calculateAge } from '../../lib/calculators/home-extra.js';
   import { calculateDateDifference } from '../../lib/calculators/create-extra.js';
   import { formatINR, formatNumber, formatPercent } from '../../lib/utils/format.js';
+  import { saveHandoff, consumeHandoff } from '../../lib/utils/handoff.js';
+
+  const TRANSFER_MAP = {
+    'appliance-consumption-calculator': {
+      targetToolId: 'electricity-cost-estimator',
+      targetUrl: '/tools/electricity-cost-estimator/',
+      targetField: 'unitsKwh',
+      label: 'Use in Electricity Cost',
+    },
+    'marks-percentage-calculator': {
+      targetToolId: 'grade-calculator',
+      targetUrl: '/tools/grade-calculator/',
+      targetField: 'percentage',
+      label: 'Use in Grade Calculator',
+    },
+    'room-area-calculator': {
+      targetToolId: 'paint-quantity-calculator',
+      targetUrl: '/tools/paint-quantity-calculator/',
+      targetField: 'areaSqFt',
+      label: 'Use in Paint Quantity',
+    },
+  };
+
+  document.querySelectorAll('.formula-tool[data-tool-id]').forEach((root) => {
+    const toolId = root.getAttribute('data-tool-id') || '';
+    const handoff = consumeHandoff(toolId);
+    if (handoff) {
+      for (const [k, v] of Object.entries(handoff.values)) {
+        const input = root.querySelector(`[name="${k}"]`);
+        if (input) input.value = String(v);
+      }
+      const panel = root.querySelector('.result-panel');
+      if (panel) {
+        const note = document.createElement('p');
+        note.setAttribute('role', 'status');
+        note.setAttribute('data-ft-handoff', '');
+        note.style.cssText = 'padding:8px 12px;margin-bottom:12px;border:1px solid var(--color-border);border-radius:var(--radius-md);font-size:0.875rem;';
+        note.textContent = `Transferred from ${handoff.sourceToolName}. Review or edit values, then click Calculate.`;
+        panel.prepend(note);
+      }
+    }
+
+    const cfg = TRANSFER_MAP[toolId];
+    const transferBtn = root.querySelector('[data-ft-transfer]');
+    const primaryValEl = root.querySelector('[data-ft-primary-val]');
+    if (cfg && transferBtn && primaryValEl) {
+      transferBtn.textContent = cfg.label;
+      const syncBtn = () => {
+        const num = Number(String(primaryValEl.textContent || '').replace(/[^0-9.-]/g, ''));
+        transferBtn.hidden = !(Number.isFinite(num) && primaryValEl.textContent?.trim() !== '—');
+      };
+      new MutationObserver(syncBtn).observe(primaryValEl, { childList: true, characterData: true, subtree: true });
+      transferBtn.addEventListener('click', () => {
+        let num = Number(String(primaryValEl.textContent || '').replace(/[^0-9.-]/g, ''));
+        if (toolId === 'appliance-consumption-calculator') {
+          const rowsText = root.querySelector('[data-ft-rows]')?.textContent || '';
+          const matches = [...rowsText.matchAll(/(\d+(?:\.\d+)?)\s*kWh/gi)];
+          if (matches.length) num = Number(matches[matches.length - 1][1]);
+        }
+        if (!Number.isFinite(num)) return;
+        saveHandoff({
+          targetToolId: cfg.targetToolId,
+          sourceToolName: toolId,
+          values: { [cfg.targetField]: Math.round(num * 100) / 100 },
+          summary: `Transferred ${cfg.targetField}=${num}`,
+        });
+        window.location.href = cfg.targetUrl;
+      });
+    }
+  });
   import {
     clearErrors,
     showFieldError,

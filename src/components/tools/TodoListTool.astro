@@ -20,6 +20,10 @@
   </form>
 
   <section class="card result-panel" aria-live="polite" aria-label="To-Do List">
+    <div id="todo-undo" role="status" hidden style="align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;margin-bottom:8px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);">
+      <span>Task deleted.</span>
+      <button type="button" id="todo-undo-btn" class="btn btn-secondary">Undo</button>
+    </div>
     <div id="todo-empty" class="result-empty">No tasks yet. Add a task to get started.</div>
     <ul id="todo-list" style="list-style:none;padding:0;margin:0;display:grid;gap:8px;"></ul>
   </section>
@@ -35,6 +39,9 @@
     const listEl = document.getElementById('todo-list');
     const emptyEl = document.getElementById('todo-empty');
     const errEl = document.getElementById('todo-err');
+    const undoEl = document.getElementById('todo-undo');
+    const undoBtn = document.getElementById('todo-undo-btn');
+    let lastDeleted = null;
     let items = safeGet('todo_items', []);
     if (!Array.isArray(items)) items = [];
 
@@ -60,18 +67,61 @@
         label.appendChild(cb);
         label.appendChild(span);
 
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn btn-ghost';
+        editBtn.textContent = 'Edit';
+        editBtn.setAttribute('aria-label', `Edit ${item.text}`);
+        editBtn.addEventListener('click', () => {
+          const editInput = document.createElement('input');
+          editInput.type = 'text';
+          editInput.className = 'field-input';
+          editInput.value = item.text;
+          editInput.setAttribute('aria-label', `Edit task ${item.text}`);
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'btn btn-primary';
+          saveBtn.textContent = 'Save';
+          const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'btn btn-ghost';
+          cancelBtn.textContent = 'Cancel';
+          const commitEdit = () => {
+            const next = editInput.value.trim();
+            if (next) {
+              items[idx].text = next;
+              saveAndRender();
+            }
+          };
+          saveBtn.addEventListener('click', commitEdit);
+          cancelBtn.addEventListener('click', saveAndRender);
+          editInput.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); commitEdit(); }
+            if (ev.key === 'Escape') saveAndRender();
+          });
+          li.replaceChildren(editInput, saveBtn, cancelBtn);
+          editInput.focus();
+        });
+
         const del = document.createElement('button');
         del.type = 'button';
         del.className = 'btn btn-ghost';
         del.textContent = 'Delete';
         del.setAttribute('aria-label', `Delete ${item.text}`);
         del.addEventListener('click', () => {
+          lastDeleted = { item: items[idx], idx };
           items.splice(idx, 1);
+          undoEl.hidden = false;
           saveAndRender();
         });
 
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;gap:4px;flex-shrink:0;';
+        actions.appendChild(editBtn);
+        actions.appendChild(del);
+
         li.appendChild(label);
-        li.appendChild(del);
+        li.appendChild(actions);
         listEl.appendChild(li);
       });
     };
@@ -93,6 +143,14 @@
 
     input.addEventListener('input', () => {
       if (!errEl.hidden && input.value.trim()) errEl.hidden = true;
+    });
+
+    undoBtn?.addEventListener('click', () => {
+      if (!lastDeleted) return;
+      items.splice(Math.min(lastDeleted.idx, items.length), 0, lastDeleted.item);
+      lastDeleted = null;
+      undoEl.hidden = true;
+      saveAndRender();
     });
 
     document.getElementById('todo-clear-done').addEventListener('click', () => {

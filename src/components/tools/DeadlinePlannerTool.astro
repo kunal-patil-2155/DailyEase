@@ -25,6 +25,10 @@
   </form>
 
   <section class="card result-panel" aria-live="polite" aria-label="Deadlines">
+    <div id="dl-undo" role="status" hidden style="align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;margin-bottom:8px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);">
+      <span>Deadline deleted.</span>
+      <button type="button" id="dl-undo-btn" class="btn btn-secondary">Undo</button>
+    </div>
     <div id="dl-empty" class="result-empty">No deadlines added yet.</div>
     <ul id="dl-list" style="list-style:none;padding:0;margin:0;display:grid;gap:8px;"></ul>
   </section>
@@ -41,6 +45,9 @@
     const listEl = document.getElementById('dl-list');
     const emptyEl = document.getElementById('dl-empty');
     const errEl = document.getElementById('dl-err');
+    const undoEl = document.getElementById('dl-undo');
+    const undoBtn = document.getElementById('dl-undo-btn');
+    let lastDeleted = null;
     let items = safeGet('deadlines', []);
     if (!Array.isArray(items)) items = [];
 
@@ -59,17 +66,70 @@
         const daysLeft = Math.ceil((dMs - todayMs) / 86400000);
         const span = document.createElement('span');
         span.textContent = `${item.name} (${item.date}) — ${daysLeft < 0 ? 'Overdue' : `${daysLeft}d left`}`;
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn btn-ghost';
+        editBtn.textContent = 'Edit';
+        editBtn.setAttribute('aria-label', `Edit ${item.name}`);
+        editBtn.addEventListener('click', () => {
+          const editName = document.createElement('input');
+          editName.type = 'text';
+          editName.className = 'field-input';
+          editName.value = item.name;
+          editName.setAttribute('aria-label', `Edit deadline name ${item.name}`);
+          const editDate = document.createElement('input');
+          editDate.type = 'date';
+          editDate.className = 'field-input';
+          editDate.value = item.date;
+          editDate.setAttribute('aria-label', `Edit due date for ${item.name}`);
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'btn btn-primary';
+          saveBtn.textContent = 'Save';
+          const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'btn btn-ghost';
+          cancelBtn.textContent = 'Cancel';
+          const commitEdit = () => {
+            const n = editName.value.trim();
+            const d = editDate.value;
+            if (n && d) {
+              items[idx] = { name: n, date: d };
+              saveAndRender();
+            }
+          };
+          saveBtn.addEventListener('click', commitEdit);
+          cancelBtn.addEventListener('click', saveAndRender);
+          [editName, editDate].forEach((el) => {
+            el.addEventListener('keydown', (ev) => {
+              if (ev.key === 'Enter') { ev.preventDefault(); commitEdit(); }
+              if (ev.key === 'Escape') saveAndRender();
+            });
+          });
+          li.style.flexWrap = 'wrap';
+          li.replaceChildren(editName, editDate, saveBtn, cancelBtn);
+          editName.focus();
+        });
+
         const del = document.createElement('button');
         del.type = 'button';
         del.className = 'btn btn-ghost';
         del.textContent = 'Delete';
         del.setAttribute('aria-label', `Delete ${item.name}`);
         del.addEventListener('click', () => {
+          lastDeleted = { item: items[idx], idx };
           items.splice(idx, 1);
+          undoEl.hidden = false;
           saveAndRender();
         });
+
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;gap:4px;flex-shrink:0;';
+        actions.appendChild(editBtn);
+        actions.appendChild(del);
+
         li.appendChild(span);
-        li.appendChild(del);
+        li.appendChild(actions);
         listEl.appendChild(li);
       });
     };
@@ -96,6 +156,14 @@
       el.addEventListener('input', () => {
         if (!errEl.hidden && nameInput.value.trim() && dateInput.value) errEl.hidden = true;
       });
+    });
+
+    undoBtn?.addEventListener('click', () => {
+      if (!lastDeleted) return;
+      items.splice(Math.min(lastDeleted.idx, items.length), 0, lastDeleted.item);
+      lastDeleted = null;
+      undoEl.hidden = true;
+      saveAndRender();
     });
 
     saveAndRender();

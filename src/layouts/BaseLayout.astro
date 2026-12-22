@@ -31,6 +31,8 @@ const canonical = canonicalUrl || new URL(Astro.url.pathname, Astro.site).toStri
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#2563EB" />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
@@ -73,4 +75,72 @@ const canonical = canonicalUrl || new URL(Astro.url.pathname, Astro.site).toStri
     <Footer />
     <SearchModal />
   </body>
+  <div id="pwa-offline-banner" role="status" hidden style="padding:0.5rem 1rem;text-align:center;font-size:0.875rem;background:var(--color-surface);border-top:1px solid var(--color-border);">
+    Offline — using saved resources
+  </div>
+  <div id="pwa-update-banner" role="status" hidden style="padding:0.5rem 1rem;text-align:center;font-size:0.875rem;background:var(--color-surface);border-top:1px solid var(--color-border);">
+    <span>A new version of DailyEase is available.</span>
+    <button type="button" id="pwa-update-btn" class="btn btn-primary" style="margin-left:0.5rem;padding:0.25rem 0.75rem;">Update Now</button>
+  </div>
+  <div id="pwa-install-wrap" hidden style="padding:0.5rem 1rem;text-align:center;border-top:1px solid var(--color-border);">
+    <button type="button" id="pwa-install-btn" class="btn btn-secondary">Install DailyEase App</button>
+  </div>
+  <script>
+    const offlineBanner = document.getElementById('pwa-offline-banner');
+    const syncOnline = () => {
+      if (offlineBanner) offlineBanner.hidden = navigator.onLine;
+    };
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+    syncOnline();
+
+    let deferredPrompt = null;
+    const installWrap = document.getElementById('pwa-install-wrap');
+    const installBtn = document.getElementById('pwa-install-btn');
+    const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      if (isStandalone) return;
+      e.preventDefault();
+      deferredPrompt = e;
+      if (installWrap) installWrap.hidden = false;
+    });
+    installBtn?.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      if (installWrap) installWrap.hidden = true;
+    });
+    window.addEventListener('appinstalled', () => {
+      if (installWrap) installWrap.hidden = true;
+    });
+
+    if ('serviceWorker' in navigator) {
+      const updateBanner = document.getElementById('pwa-update-banner');
+      const updateBtn = document.getElementById('pwa-update-btn');
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!refreshing) {
+          refreshing = true;
+          window.location.reload();
+        }
+      });
+      navigator.serviceWorker.register('/sw.js').then((reg) => {
+        const showUpdate = (worker) => {
+          if (!worker || !updateBanner || !updateBtn) return;
+          updateBanner.hidden = false;
+          updateBtn.onclick = () => worker.postMessage({ type: 'SKIP_WAITING' });
+        };
+        if (reg.waiting) showUpdate(reg.waiting);
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          nw?.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              showUpdate(nw);
+            }
+          });
+        });
+      }).catch(() => {});
+    }
+  </script>
 </html>

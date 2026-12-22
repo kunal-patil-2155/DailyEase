@@ -122,6 +122,7 @@
         <button type="button" id="fuel-copy" class="btn btn-secondary">Copy Result</button>
         <button type="button" id="fuel-share" class="btn btn-secondary">Share Link</button>
         <button type="button" id="fuel-print" class="btn btn-ghost">Print</button>
+        <button type="button" id="fuel-transfer-trip" class="btn btn-secondary" hidden>Use in Trip Budget</button>
       </div>
     </div>
   </section>
@@ -141,6 +142,30 @@
     bindLiveRecalc,
   } from '../../lib/utils/dom.js';
   import { addHistoryEntry } from '../../lib/utils/history.js';
+  import { saveHandoff } from '../../lib/utils/handoff.js';
+
+  const fuelTransferBtn = document.getElementById('fuel-transfer-trip');
+  const fuelTotalEl = document.querySelector('#fuel-results .result-primary-value');
+  if (fuelTransferBtn && fuelTotalEl) {
+    const syncTransfer = () => {
+      const num = Number(String(fuelTotalEl.textContent || '').replace(/[^0-9.-]/g, ''));
+      fuelTransferBtn.hidden = !(Number.isFinite(num) && num >= 0 && fuelTotalEl.textContent?.trim() !== '—');
+    };
+    new MutationObserver(syncTransfer).observe(fuelTotalEl, { childList: true, characterData: true, subtree: true });
+    document.getElementById('fuel-calc')?.addEventListener('submit', () => setTimeout(syncTransfer, 0));
+    syncTransfer();
+    fuelTransferBtn.addEventListener('click', () => {
+      const num = Number(String(fuelTotalEl.textContent || '').replace(/[^0-9.-]/g, ''));
+      if (!Number.isFinite(num)) return;
+      saveHandoff({
+        targetToolId: 'trip-budget-calculator',
+        sourceToolName: 'Fuel Cost Calculator',
+        values: { transportCost: Math.round(num * 100) / 100 },
+        summary: `Transferred transport cost (₹${num}) from Fuel Cost Calculator`,
+      });
+      window.location.href = '/tools/trip-budget-calculator/';
+    });
+  }
 
   const root = document.getElementById('fuel-calc');
   if (root) {

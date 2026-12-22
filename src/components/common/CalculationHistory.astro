@@ -7,7 +7,10 @@
 <section id="calc-history-section" class="history-section" aria-labelledby="history-heading" hidden>
   <div class="history-header">
     <h2 id="history-heading">Recent Calculations (Local)</h2>
-    <button type="button" id="history-clear-all" class="btn btn-ghost history-clear-btn">Clear All</button>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button type="button" id="history-export" class="btn btn-ghost">Export .txt</button>
+      <button type="button" id="history-clear-all" class="btn btn-ghost history-clear-btn">Clear All</button>
+    </div>
   </div>
   <p class="text-secondary history-note">Stored locally in your browser. Never sent to a server.</p>
   <ul id="history-list" class="history-list"></ul>
@@ -139,7 +142,25 @@
       });
     };
 
-    clearBtn.addEventListener('click', () => clearHistory());
+    clearBtn.addEventListener('click', () => {
+      if (window.confirm('Clear all local calculation history?')) {
+        clearHistory();
+      }
+    });
+    document.getElementById('history-export')?.addEventListener('click', () => {
+      const items = getHistory();
+      if (items.length === 0) return;
+      const lines = items.map((item, i) =>
+        `${i + 1}. ${item.toolName} (${item.timestamp || ''})\n   Inputs: ${item.inputSummary || ''}\n   Result: ${item.resultSummary || ''}`
+      );
+      const blob = new Blob([`DailyEase Calculation History\n=============================\n\n${lines.join('\n\n')}\n`], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'dailyease-history.txt';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
     window.addEventListener('de:history-updated', render);
     render();
   }

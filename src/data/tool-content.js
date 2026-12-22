@@ -54,6 +54,7 @@ export const TOOL_CONTENT = {
       { label: 'Calculate GST on loan or service fees', href: '/tools/gst-calculator/' },
       { label: 'Compare interest share with the Percentage Calculator', href: '/tools/percentage-calculator/' },
       { label: 'Explore all Money & Finance tools', href: '/category/money-finance/' },
+      { label: 'Read: How EMI Works in India', href: '/guides/how-emi-works-in-india/' },
     ],
   },
 
@@ -107,6 +108,7 @@ export const TOOL_CONTENT = {
       { label: 'Apply pre-tax discounts with the Discount Calculator', href: '/tools/discount-calculator/' },
       { label: 'Compute markups with the Percentage Calculator', href: '/tools/percentage-calculator/' },
       { label: 'Calculate monthly financing with the EMI Calculator', href: '/tools/emi-calculator/' },
+      { label: 'Read: Understanding GST in India', href: '/guides/understanding-gst-in-india/' },
     ],
   },
 
@@ -254,6 +256,7 @@ export const TOOL_CONTENT = {
       { label: 'Calculate semester grades in the CGPA Calculator', href: '/tools/cgpa-calculator/' },
       { label: 'Compute subject mark shares in the Percentage Calculator', href: '/tools/percentage-calculator/' },
       { label: 'Explore all Student Life tools', href: '/category/student-life/' },
+      { label: 'Read: College Attendance and CGPA Guide', href: '/guides/college-attendance-and-cgpa-guide/' },
     ],
   },
 
@@ -302,6 +305,7 @@ export const TOOL_CONTENT = {
       { label: 'Plan class attendance with the Attendance Calculator', href: '/tools/attendance-calculator/' },
       { label: 'Check percentage scores with the Percentage Calculator', href: '/tools/percentage-calculator/' },
       { label: 'Explore all Student Life tools', href: '/category/student-life/' },
+      { label: 'Read: College Attendance and CGPA Guide', href: '/guides/college-attendance-and-cgpa-guide/' },
     ],
   },
 
@@ -482,7 +486,7 @@ export const TOOL_CONTENT = {
       { label: 'Check simple interest in Simple Interest Calculator', href: '/tools/simple-interest-calculator/' },
     ],
   },
-  'in-hand-salary-calculator': {
+  'salary-calculator': {
     whatItDoes:
       'Estimates monthly and annual take-home (in-hand) salary from annual CTC after deducting employer/employee PF, professional tax, and estimated income tax.',
     whenToUse: [
@@ -624,6 +628,625 @@ export const TOOL_CONTENT = {
     contextualLinks: [
       { label: 'Generate a QR code with QR Code Generator', href: '/tools/qr-code-generator/' },
       { label: 'Convert file sizes in Unit Converter', href: '/tools/unit-converter/' },
+    ],
+  },
+  'simple-interest-calculator': {
+    whatItDoes:
+      'Calculates simple interest and total maturity amount on a principal sum over a given number of years at a fixed annual interest rate.',
+    whenToUse: [
+      'Estimating interest on short-term personal loans, informal borrowings, or flat-rate deposits.',
+      'Comparing simple interest against compounding returns over the same tenure.',
+    ],
+    howToUse: [
+      'Enter the principal amount in INR.',
+      'Enter the annual interest rate (%) and time period in years.',
+    ],
+    resultExplanation:
+      'Simple Interest is calculated only on the original principal. Total Amount is Principal plus Simple Interest.',
+    formula: 'SI = (P × R × T) / 100; Total Amount = P + SI',
+    assumptions: [
+      'Assumes interest is not compounded; rate is applied strictly to the initial principal.',
+      'Does not include processing fees or taxes.',
+    ],
+    examples: [
+      {
+        title: '₹50,000 at 8% p.a. for 3 years',
+        inputs: 'Principal: ₹50,000 | Rate: 8% | Time: 3 years',
+        result: 'Simple Interest: ₹12,000 | Total Amount: ₹62,000',
+      },
+    ],
+    faqs: [
+      {
+        q: 'How is Simple Interest different from Compound Interest?',
+        a: 'Simple interest is earned only on the original principal, whereas compound interest earns interest on both the principal and previously accumulated interest.',
+      },
+      {
+        q: 'Do Indian banks use simple interest for Fixed Deposits?',
+        a: 'Most Indian bank FDs use quarterly compounding, though some short-term deposits under 6 months may pay simple interest.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Compare with Compound Interest Calculator', href: '/tools/compound-interest-calculator/' },
+      { label: 'Check quarterly-compounded bank returns in FD Calculator', href: '/tools/fd-calculator/' },
+    ],
+  },
+  'compound-interest-calculator': {
+    whatItDoes:
+      'Calculates compound interest and maturity value for a lump-sum investment or loan across annual, half-yearly, quarterly, or monthly compounding.',
+    whenToUse: [
+      'Projecting lump-sum savings growth over multiple years.',
+      'Comparing how compounding frequency (quarterly vs. annual) affects total returns.',
+    ],
+    howToUse: [
+      'Enter the principal amount in INR.',
+      'Enter the annual interest rate (%), tenure in years, and compounding frequency.',
+    ],
+    resultExplanation:
+      'Total Amount reflects principal plus compounded interest. Compound Interest is Total Amount minus Principal.',
+    formula: 'A = P × (1 + r / n)^(n × t), where r = annual rate / 100 and n = compounding periods per year',
+    assumptions: [
+      'Assumes a constant interest rate and no intermediate withdrawals or additions.',
+      'Taxes (such as TDS or capital gains) are not deducted.',
+    ],
+    examples: [
+      {
+        title: '₹50,000 at 8% p.a. for 3 years (quarterly compounding)',
+        inputs: 'Principal: ₹50,000 | Rate: 8% | Time: 3 years | Frequency: Quarterly (4)',
+        result: 'Compound Interest: ₹13,412.09 | Total Amount: ₹63,412.09',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Does higher compounding frequency always increase returns?',
+        a: 'Yes, for the same nominal annual rate, monthly or quarterly compounding yields slightly more than annual compounding.',
+      },
+      {
+        q: 'What compounding frequency should I choose for Indian bank FDs?',
+        a: 'Select Quarterly (4), which is the standard compounding frequency for most Indian commercial banks.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Compare with Simple Interest Calculator', href: '/tools/simple-interest-calculator/' },
+      { label: 'Plan monthly investments in SIP Calculator', href: '/tools/sip-calculator/' },
+    ],
+  },
+  'electricity-cost-estimator': {
+    whatItDoes:
+      'Estimates your monthly electricity bill from total units consumed (kWh), per-unit tariff rate, and fixed monthly meter/service charges.',
+    whenToUse: [
+      'Estimating your monthly home or hostel electricity bill before the DISCOM bill arrives.',
+      'Checking how reducing AC or geyser usage impacts your monthly electricity cost.',
+    ],
+    howToUse: [
+      'Enter total units consumed in kWh (from your meter reading difference).',
+      'Enter your per-unit rate in INR and any fixed monthly charge.',
+    ],
+    resultExplanation:
+      'Energy Charge is Units × Rate per Unit. Total Bill adds the Fixed Charge to the Energy Charge.',
+    formula: 'Total Bill = (Units (kWh) × Rate per Unit) + Fixed Charge',
+    assumptions: [
+      'Uses a single flat per-unit rate; actual state DISCOM bills may apply tiered slab rates, fuel surcharges, or electricity duty.',
+    ],
+    examples: [
+      {
+        title: '250 units at ₹7/unit with ₹100 fixed charge',
+        inputs: 'Units: 250 kWh | Rate: ₹7/unit | Fixed Charge: ₹100',
+        result: 'Energy Charge: ₹1,750 | Total Bill: ₹1,850',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Why might my actual DISCOM bill differ slightly from this estimate?',
+        a: 'Indian electricity boards often use progressive slab tariffs (e.g., 0–100, 101–200 units) plus state electricity duty and fuel adjustment charges.',
+      },
+      {
+        q: 'How do I estimate units for a single appliance?',
+        a: 'Use the Appliance Consumption Calculator to find daily and monthly kWh for an AC, fridge, or geyser.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Calculate single-device usage in Appliance Consumption Calculator', href: '/tools/appliance-consumption-calculator/' },
+      { label: 'Explore Home & Daily Life tools', href: '/category/home-daily-life/' },
+    ],
+  },
+  'mileage-calculator': {
+    whatItDoes:
+      'Calculates your vehicle fuel efficiency (mileage in km/litre) from distance driven and fuel consumed, with optional fuel-price cost per km.',
+    whenToUse: [
+      'Checking real-world mileage of your car, bike, or scooter between tank-to-tank refills.',
+      'Comparing city vs. highway fuel efficiency.',
+    ],
+    howToUse: [
+      'Enter total distance travelled in kilometres.',
+      'Enter fuel consumed in litres (and optional fuel price per litre).',
+    ],
+    resultExplanation:
+      'Mileage is Distance ÷ Fuel Consumed (km/L). If fuel price is entered, Cost per km is also displayed.',
+    formula: 'Mileage (km/L) = Distance (km) / Fuel Used (L)',
+    assumptions: [
+      'Assumes accurate odometer distance and full-tank-to-full-tank fuel measurement.',
+    ],
+    examples: [
+      {
+        title: '360 km highway drive using 20 litres of petrol',
+        inputs: 'Distance: 360 km | Fuel Used: 20 L',
+        result: 'Mileage: 18 km/L',
+      },
+    ],
+    faqs: [
+      {
+        q: 'What is the most accurate way to measure vehicle mileage?',
+        a: 'Fill the tank to auto-cutoff, reset the trip meter, drive normally, and refill to auto-cutoff at the next stop. Divide trip km by litres refilled.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Estimate trip fuel spend in Fuel Cost Calculator', href: '/tools/fuel-cost-calculator/' },
+      { label: 'Plan full travel expenses in Trip Budget Calculator', href: '/tools/trip-budget-calculator/' },
+    ],
+  },
+  'expense-splitter': {
+    whatItDoes:
+      'Splits a shared bill, trip cost, or group dinner evenly among any number of people, with optional tip percentage.',
+    whenToUse: [
+      'Dividing restaurant bills, cab fares, or weekend trip expenses among friends.',
+      'Calculating exact per-person share including service tip.',
+    ],
+    howToUse: [
+      'Enter the total bill amount in INR.',
+      'Enter the number of people (and optional tip %).',
+    ],
+    resultExplanation:
+      'Grand Total adds any tip to the bill, and Per Person divides Grand Total equally by the number of people.',
+    formula: 'Grand Total = Total + (Total × Tip% / 100); Per Person = Grand Total / People',
+    assumptions: [
+      'Assumes an equal split across all participants.',
+    ],
+    examples: [
+      {
+        title: 'Splitting a ₹2,400 dinner bill among 4 friends',
+        inputs: 'Total: ₹2,400 | People: 4 | Tip: 0%',
+        result: 'Per Person: ₹600',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Can I include a tip or service charge before splitting?',
+        a: 'Yes. Enter the tip percentage and the calculator adds it to the grand total before dividing by the number of people.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Estimate full group travel costs in Trip Budget Calculator', href: '/tools/trip-budget-calculator/' },
+      { label: 'Calculate fuel share in Fuel Cost Calculator', href: '/tools/fuel-cost-calculator/' },
+    ],
+  },
+  'marks-percentage-calculator': {
+    whatItDoes:
+      'Calculates your exam percentage from obtained marks and total maximum marks.',
+    whenToUse: [
+      'Checking board exam, semester, or competitive test percentages.',
+      'Verifying eligibility cutoffs for college admissions.',
+    ],
+    howToUse: [
+      'Enter the marks you obtained.',
+      'Enter the maximum possible marks.',
+    ],
+    resultExplanation:
+      'Percentage is (Obtained Marks ÷ Total Marks) × 100.',
+    formula: 'Percentage = (Obtained Marks / Total Marks) × 100',
+    assumptions: [
+      'Assumes equal weightage across all marks entered.',
+    ],
+    examples: [
+      {
+        title: '450 marks out of 500 in Class 12 Boards',
+        inputs: 'Obtained: 450 | Total: 500',
+        result: 'Percentage: 90%',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Can I enter decimal marks?',
+        a: 'Yes, decimal values such as 445.5 out of 500 are supported.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Convert percentage to letter grade in Grade Calculator', href: '/tools/grade-calculator/' },
+      { label: 'Calculate semester GPA in CGPA Calculator', href: '/tools/cgpa-calculator/' },
+    ],
+  },
+  'grade-calculator': {
+    whatItDoes:
+      'Maps a percentage score to a standard letter grade and grade point.',
+    whenToUse: [
+      'Estimating your letter grade from a percentage score.',
+      'Checking where a score falls on a 10-point grading band.',
+    ],
+    howToUse: [
+      'Enter your percentage score between 0 and 100.',
+    ],
+    resultExplanation:
+      'Displays the corresponding letter grade and 10-point grade equivalent.',
+    formula: 'Standard percentage-to-grade band mapping (0–100%).',
+    assumptions: [
+      'Universities and boards define their own grading slabs; use this as a general reference.',
+    ],
+    examples: [
+      {
+        title: '85% score',
+        inputs: 'Percentage: 85%',
+        result: 'Grade: A / 9 (varies by institutional band)',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Do all Indian universities use the same grade boundaries?',
+        a: 'No. Institutions like CBSE, VTU, Anna University, and Mumbai University set their own grade cutoffs.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Calculate percentage first in Marks Percentage Calculator', href: '/tools/marks-percentage-calculator/' },
+      { label: 'Compute credit-weighted GPA in CGPA Calculator', href: '/tools/cgpa-calculator/' },
+    ],
+  },
+  'exam-countdown': {
+    whatItDoes:
+      'Counts the exact number of days remaining until your exam date.',
+    whenToUse: [
+      'Planning revision schedules for JEE, NEET, UPSC, or semester exams.',
+    ],
+    howToUse: [
+      'Select your upcoming exam date.',
+    ],
+    resultExplanation:
+      'Shows total days remaining from today until the exam date.',
+    formula: 'Days Remaining = Exam Date − Current Date (in calendar days)',
+    assumptions: [
+      'Uses your device local date.',
+    ],
+    examples: [
+      {
+        title: '10 days before exam',
+        inputs: 'Current Date: 2026-12-22 | Exam Date: 2027-01-01',
+        result: '10 days remaining',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Does it include today or only full days left?',
+        a: 'It calculates the calendar-day difference between today and your selected exam date.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Track class attendance in Attendance Calculator', href: '/tools/attendance-calculator/' },
+      { label: 'Manage study tasks in Deadline Planner', href: '/tools/deadline-planner/' },
+    ],
+  },
+  'trip-budget-calculator': {
+    whatItDoes:
+      'Estimates total trip cost and per-person budget across transport, stay, food, and miscellaneous expenses.',
+    whenToUse: [
+      'Planning a weekend road trip, train/flight holiday, or college group tour.',
+    ],
+    howToUse: [
+      'Enter transport cost, stay per night × nights, food per day × days, miscellaneous cost, and number of travellers.',
+    ],
+    resultExplanation:
+      'Total Budget sums all four categories; Per Person divides Total Budget by travellers.',
+    formula: 'Total = Transport + (Stay/Night × Nights) + (Food/Day × Days) + Misc',
+    assumptions: [
+      'Assumes equal cost sharing among all travellers.',
+    ],
+    examples: [
+      {
+        title: '1-night trip with ₹1,000 transport, ₹2,000 stay, ₹1,500 food, ₹500 misc',
+        inputs: 'Transport: ₹1,000 | Stay: ₹2,000 × 1 | Food: ₹1,500 × 1 | Misc: ₹500',
+        result: 'Total Budget: ₹5,000',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Can I use this for solo travel?',
+        a: 'Yes, leave passengers at 1.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Estimate fuel spend in Fuel Cost Calculator', href: '/tools/fuel-cost-calculator/' },
+      { label: 'Split shared bills in Expense Splitter', href: '/tools/expense-splitter/' },
+    ],
+  },
+  'appliance-consumption-calculator': {
+    whatItDoes:
+      'Estimates electricity units (kWh) and cost for a single home appliance based on wattage, daily hours, and days.',
+    whenToUse: [
+      'Checking how much an AC, geyser, fridge, or PC adds to your monthly electricity bill.',
+    ],
+    howToUse: [
+      'Enter appliance wattage (W), daily usage hours, number of days, and per-unit tariff (₹/kWh).',
+    ],
+    resultExplanation:
+      'Total kWh = (Watts × Hours/Day × Days) / 1000.',
+    formula: 'Total kWh = (Watts × Hours × Days) / 1000; Cost = Total kWh × Rate',
+    assumptions: [
+      'Assumes constant power draw; inverter ACs and refrigerators cycle their compressors.',
+    ],
+    examples: [
+      {
+        title: '1000 W appliance run 2 hours/day for 30 days',
+        inputs: 'Watts: 1000 W | Hours/Day: 2 | Days: 30',
+        result: 'Total Consumption: 60 kWh (units)',
+      },
+    ],
+    faqs: [
+      {
+        q: 'How many watts is 1 unit of electricity?',
+        a: '1 unit = 1 kWh = 1,000 watts running for 1 hour.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Estimate your full monthly bill in Electricity Cost Estimator', href: '/tools/electricity-cost-estimator/' },
+    ],
+  },
+  'paint-quantity-calculator': {
+    whatItDoes:
+      'Estimates litres of wall paint required from total paintable area, number of coats, and paint coverage.',
+    whenToUse: [
+      'Estimating paint buckets needed before painting a room or flat.',
+    ],
+    howToUse: [
+      'Enter wall area in sq ft, number of coats, and coverage (sq ft per litre).',
+    ],
+    resultExplanation:
+      'Litres Required = (Area × Coats) ÷ Coverage per Litre.',
+    formula: 'Litres = (Area (sq ft) × Coats) / Coverage (sq ft/L)',
+    assumptions: [
+      'Does not subtract doors/windows unless you exclude them from the area.',
+    ],
+    examples: [
+      {
+        title: '200 sq ft wall with 2 coats at 100 sq ft/L coverage',
+        inputs: 'Area: 200 sq ft | Coats: 2 | Coverage: 100 sq ft/L',
+        result: 'Paint Required: 4 Litres',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Should I buy a little extra paint?',
+        a: 'Yes, keeping 5–10% extra helps cover touch-ups and surface absorption.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Measure floor or wall dimensions in Room Area Calculator', href: '/tools/room-area-calculator/' },
+    ],
+  },
+  'room-area-calculator': {
+    whatItDoes:
+      'Calculates room floor area in square feet and square metres from length and width.',
+    whenToUse: [
+      'Measuring room size for flooring, tiles, carpets, or furniture planning.',
+    ],
+    howToUse: [
+      'Enter room length and width in feet.',
+    ],
+    resultExplanation:
+      'Area (sq ft) = Length × Width; also converts to square metres.',
+    formula: 'Area (sq ft) = Length × Width; Area (sq m) = Area (sq ft) × 0.092903',
+    assumptions: [
+      'Assumes a rectangular room.',
+    ],
+    examples: [
+      {
+        title: '10 ft × 12 ft bedroom',
+        inputs: 'Length: 10 ft | Width: 12 ft',
+        result: 'Area: 120 sq ft (11.15 sq m)',
+      },
+    ],
+    faqs: [
+      {
+        q: 'How do I convert sq ft to sq m?',
+        a: 'Multiply square feet by 0.092903 (or use our Unit Converter).',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Estimate wall paint in Paint Quantity Calculator', href: '/tools/paint-quantity-calculator/' },
+      { label: 'Convert more area units in Unit Converter', href: '/tools/unit-converter/' },
+    ],
+  },
+  'date-difference-calculator': {
+    whatItDoes:
+      'Calculates the exact number of days, weeks, and approximate months between two calendar dates.',
+    whenToUse: [
+      'Counting days between project milestones, travel dates, or notice periods.',
+    ],
+    howToUse: [
+      'Select the start date and end date.',
+    ],
+    resultExplanation:
+      'Shows total calendar days between the two dates.',
+    formula: 'Total Days = |End Date − Start Date| in UTC calendar days',
+    assumptions: [
+      'Uses the Gregorian calendar and accounts for leap years.',
+    ],
+    examples: [
+      {
+        title: '1 January 2026 to 11 January 2026',
+        inputs: 'Start: 2026-01-01 | End: 2026-01-11',
+        result: '10 days',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Does it handle leap years?',
+        a: 'Yes, leap years such as 2024 and 2028 are handled automatically.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Calculate exact age in Age Calculator', href: '/tools/age-calculator/' },
+      { label: 'Count days to an exam in Exam Countdown', href: '/tools/exam-countdown/' },
+    ],
+  },
+  'word-counter': {
+    whatItDoes:
+      'Counts words, characters (with and without spaces), sentences, paragraphs, and estimated reading time in real time as you type or paste text.',
+    whenToUse: [
+      'Checking essay, assignment, or scholarship application word limits.',
+      'Measuring social media post or meta-description character counts.',
+    ],
+    howToUse: [
+      'Type or paste your text into the input box.',
+      'Review live statistics, click Copy Stats to copy the summary, or Clear to reset.',
+    ],
+    resultExplanation:
+      'Displays total words, characters (with/without spaces), sentences, paragraphs, and estimated reading time.',
+    assumptions: [
+      'All text processing runs locally in your browser; nothing is sent to a server.',
+    ],
+    examples: [
+      {
+        title: 'Counting a 3-word sentence',
+        inputs: 'Text: "Hello world test"',
+        result: 'Words: 3 | Characters: 16 (14 without spaces) | Sentences: 1 | Paragraphs: 1',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Is my pasted text stored or uploaded anywhere?',
+        a: 'No. Word Counter runs 100% locally in your browser.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Transform text case or clean spaces in Text Utilities', href: '/tools/text-utilities/' },
+      { label: 'Generate a QR code from text in QR Code Generator', href: '/tools/qr-code-generator/' },
+    ],
+  },
+  'text-utilities': {
+    whatItDoes:
+      'Transforms text locally in your browser: convert to UPPERCASE, lowercase, Title Case, remove extra spaces, or reverse text.',
+    whenToUse: [
+      'Fixing accidental Caps Lock text or formatting headings in Title Case.',
+      'Cleaning up extra whitespace copied from PDFs or emails.',
+    ],
+    howToUse: [
+      'Paste or type your text, click any transformation button, then Copy or Clear.',
+    ],
+    resultExplanation:
+      'Updates the output box immediately with the transformed text.',
+    assumptions: [
+      'All transformations run locally in your browser with zero server calls.',
+    ],
+    examples: [
+      {
+        title: 'Converting lowercase text to UPPERCASE',
+        inputs: 'Input: "hello world" | Action: UPPERCASE',
+        result: 'Output: "HELLO WORLD"',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Can I copy the transformed text with one click?',
+        a: 'Yes, click Copy Output to copy the result to your clipboard.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Count words and characters in Word Counter', href: '/tools/word-counter/' },
+      { label: 'Explore Create & Convert tools', href: '/category/create-convert/' },
+    ],
+  },
+  'todo-list': {
+    whatItDoes:
+      'A lightweight, local-first To-Do List that saves tasks in your browser so you can add, check off, and clear completed items without an account.',
+    whenToUse: [
+      'Tracking daily errands, bill payments, or study tasks privately on your device.',
+    ],
+    howToUse: [
+      'Enter a task name and click Add Task.',
+      'Check off completed tasks, Delete individual items, or click Clear Completed.',
+    ],
+    resultExplanation:
+      'Tasks are saved automatically in your browser localStorage under de_todo_items.',
+    assumptions: [
+      'Data is stored locally in your browser only; clearing browser site data removes saved tasks.',
+    ],
+    examples: [
+      {
+        title: 'Adding a daily errand',
+        inputs: 'New Task: "Pay electricity bill"',
+        result: 'Added to your local list and persisted across page reloads.',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Do my tasks sync across devices?',
+        a: 'No. DailyEase is account-free and local-first, so tasks stay on the current browser and device.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Track daily streaks in Habit Tracker', href: '/tools/habit-tracker/' },
+      { label: 'Track due dates in Deadline Planner', href: '/tools/deadline-planner/' },
+    ],
+  },
+  'habit-tracker': {
+    whatItDoes:
+      'A local-first daily Habit Tracker that lets you add habits, mark them done for today, and track your day streak in your browser.',
+    whenToUse: [
+      'Building consistent daily routines such as reading, exercise, or revision.',
+    ],
+    howToUse: [
+      'Enter a habit name and click Add Habit.',
+      'Click a habit button once per day to increment its streak, or Delete to remove it.',
+    ],
+    resultExplanation:
+      'Habits and streaks are stored locally in your browser localStorage under de_habits.',
+    assumptions: [
+      'Stored locally on your device only; no account or cloud sync.',
+    ],
+    examples: [
+      {
+        title: 'Tracking a daily reading habit',
+        inputs: 'Habit: "Read 20 minutes"',
+        result: 'Clicking the habit marks it ✓ for today and increments the streak.',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Where is my habit data stored?',
+        a: 'Locally in your browser under de_habits. It is never sent to any server.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Manage daily tasks in To-Do List', href: '/tools/todo-list/' },
+      { label: 'Track upcoming due dates in Deadline Planner', href: '/tools/deadline-planner/' },
+    ],
+  },
+  'deadline-planner': {
+    whatItDoes:
+      'A local-first Deadline Planner that sorts upcoming tasks by due date and shows how many days remain or whether a deadline is overdue.',
+    whenToUse: [
+      'Keeping track of college submissions, project milestones, or bill due dates.',
+    ],
+    howToUse: [
+      'Enter a task name and due date, then click Add Deadline.',
+    ],
+    resultExplanation:
+      'Deadlines are sorted chronologically and saved locally in localStorage under de_deadlines.',
+    assumptions: [
+      'Uses your device local date and browser storage only.',
+    ],
+    examples: [
+      {
+        title: 'Adding a project submission deadline',
+        inputs: 'Task: "Project submission" | Due Date: upcoming date',
+        result: 'Displays sorted deadline with days left (or Overdue).',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Can I delete a deadline after completing it?',
+        a: 'Yes, click the Delete button next to any deadline.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Count days to an exam in Exam Countdown', href: '/tools/exam-countdown/' },
+      { label: 'Manage daily tasks in To-Do List', href: '/tools/todo-list/' },
     ],
   },
 };
