@@ -410,3 +410,8 @@ a.card:hover {
     box-shadow: none !important;
   }
 }
+
+.input-affix {
+  white-space: nowrap;
+  flex-shrink: 0;
+}

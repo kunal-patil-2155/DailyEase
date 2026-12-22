@@ -3,6 +3,7 @@ import ToolLayout from '../../layouts/ToolLayout.astro';
 import { getLiveTools } from '../../data/tools.js';
 import { getCategoryById } from '../../data/categories.js';
 import { TOOL_CONTENT } from '../../data/tool-content.js';
+import { FORMULA_CONFIGS } from '../../data/formula-configs.js';
 
 import EmiCalculator from '../../components/tools/EmiCalculator.astro';
 import GstCalculator from '../../components/tools/GstCalculator.astro';
@@ -12,6 +13,14 @@ import AttendanceCalculator from '../../components/tools/AttendanceCalculator.as
 import CgpaCalculator from '../../components/tools/CgpaCalculator.astro';
 import FuelCostCalculator from '../../components/tools/FuelCostCalculator.astro';
 import UnitConverter from '../../components/tools/UnitConverter.astro';
+import FormulaTool from '../../components/tools/FormulaTool.astro';
+import WordCounter from '../../components/tools/WordCounter.astro';
+import TextUtilities from '../../components/tools/TextUtilities.astro';
+import QrCodeGenerator from '../../components/tools/QrCodeGenerator.astro';
+import ImageCompressor from '../../components/tools/ImageCompressor.astro';
+import TodoListTool from '../../components/tools/TodoListTool.astro';
+import HabitTrackerTool from '../../components/tools/HabitTrackerTool.astro';
+import DeadlinePlannerTool from '../../components/tools/DeadlinePlannerTool.astro';
 
 export function getStaticPaths() {
   return getLiveTools().map((tool) => ({
@@ -57,8 +66,24 @@ const structuredData = JSON.stringify({
   {tool.id === 'cgpa-calculator' && <CgpaCalculator />}
   {tool.id === 'fuel-cost-calculator' && <FuelCostCalculator />}
   {tool.id === 'unit-converter' && <UnitConverter />}
+  {tool.id === 'word-counter' && <WordCounter />}
+  {tool.id === 'text-utilities' && <TextUtilities />}
+  {tool.id === 'qr-code-generator' && <QrCodeGenerator />}
+  {tool.id === 'image-compressor' && <ImageCompressor />}
+  {tool.id === 'todo-list' && <TodoListTool />}
+  {tool.id === 'habit-tracker' && <HabitTrackerTool />}
+  {tool.id === 'deadline-planner' && <DeadlinePlannerTool />}
+  {FORMULA_CONFIGS[tool.id] && (
+    <FormulaTool
+      toolId={tool.id}
+      toolName={tool.name}
+      fields={FORMULA_CONFIGS[tool.id].fields}
+      submitLabel={FORMULA_CONFIGS[tool.id].submitLabel}
+      emptyText={FORMULA_CONFIGS[tool.id].emptyText}
+    />
+  )}
 
-  {content && (
+  {content ? (
     <Fragment slot="explanation">
       <h2>What This {tool.name} Does</h2>
       <p>{content.overview}</p>
@@ -108,6 +133,15 @@ const structuredData = JSON.stringify({
           </li>
         ))}
       </ul>
+    </Fragment>
+  ) : (
+    <Fragment slot="explanation">
+      <h2>About {tool.name}</h2>
+      <p>{tool.shortDescription}</p>
+      <p>
+        This utility runs 100% locally in your web browser without sending your inputs to any server.
+        Explore more tools in <a href={`/category/${tool.categoryId}/`}>{category?.name || 'this category'}</a>.
+      </p>
     </Fragment>
   )}
 </ToolLayout>

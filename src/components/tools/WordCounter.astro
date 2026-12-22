@@ -1,0 +1,73 @@
+---
+/**
+ * Word & Character Counter UI
+ */
+---
+
+<div class="calc-layout" id="word-calc">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="word-input">Enter or Paste Text</label>
+      <textarea
+        id="word-input"
+        name="text"
+        rows="8"
+        class="field-input"
+        style="border: 1px solid var(--color-border); border-radius: var(--radius-md);"
+        placeholder="Type or paste your text here..."
+      ></textarea>
+    </div>
+    <div class="calc-actions">
+      <button type="button" id="wc-copy" class="btn btn-secondary">Copy Stats</button>
+      <button type="reset" class="btn btn-secondary">Clear</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Text Statistics">
+    <div class="result-primary">
+      <div class="result-primary-label">Words</div>
+      <div id="wc-words" class="result-primary-value">0</div>
+    </div>
+    <div class="result-rows">
+      <div class="result-row"><span class="result-row-label">Characters (with spaces)</span><span id="wc-chars" class="result-row-value">0</span></div>
+      <div class="result-row"><span class="result-row-label">Characters (no spaces)</span><span id="wc-chars-ns" class="result-row-value">0</span></div>
+      <div class="result-row"><span class="result-row-label">Sentences</span><span id="wc-sentences" class="result-row-value">0</span></div>
+      <div class="result-row"><span class="result-row-label">Paragraphs</span><span id="wc-paragraphs" class="result-row-value">0</span></div>
+      <div class="result-row"><span class="result-row-label">Est. Reading Time</span><span id="wc-read" class="result-row-value">0 min</span></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { analyzeText } from '../../lib/calculators/create-extra.js';
+
+  const root = document.getElementById('word-calc');
+  if (root) {
+    const input = document.getElementById('word-input');
+    const form = root.querySelector('form');
+    const update = () => {
+      const d = analyzeText(input.value).data;
+      document.getElementById('wc-words').textContent = String(d.words);
+      document.getElementById('wc-chars').textContent = String(d.characters);
+      document.getElementById('wc-chars-ns').textContent = String(d.charactersNoSpaces);
+      document.getElementById('wc-sentences').textContent = String(d.sentences);
+      document.getElementById('wc-paragraphs').textContent = String(d.paragraphs);
+      document.getElementById('wc-read').textContent = `${d.readingMinutes} min`;
+    };
+    input.addEventListener('input', update);
+    form.addEventListener('reset', () => setTimeout(update, 0));
+
+    const copyBtn = document.getElementById('wc-copy');
+    copyBtn?.addEventListener('click', async () => {
+      const d = analyzeText(input.value).data;
+      const summary = `Words: ${d.words}, Characters: ${d.characters} (${d.charactersNoSpaces} without spaces), Sentences: ${d.sentences}, Paragraphs: ${d.paragraphs}, Est. Reading Time: ${d.readingMinutes} min`;
+      try {
+        await navigator.clipboard.writeText(summary);
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => { copyBtn.textContent = 'Copy Stats'; }, 1800);
+      } catch {
+        // Clipboard unavailable
+      }
+    });
+  }
+</script>

@@ -1,0 +1,66 @@
+---
+/**
+ * Text Utilities UI
+ */
+---
+
+<div class="calc-layout" id="text-util-calc">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="tu-input">Input Text</label>
+      <textarea
+        id="tu-input"
+        rows="6"
+        class="field-input"
+        style="border: 1px solid var(--color-border); border-radius: var(--radius-md);"
+        placeholder="Enter text to transform..."
+      ></textarea>
+    </div>
+    <div class="segmented-control" role="group" aria-label="Text transformations">
+      <button type="button" class="btn btn-secondary" data-tu="upper">UPPERCASE</button>
+      <button type="button" class="btn btn-secondary" data-tu="lower">lowercase</button>
+      <button type="button" class="btn btn-secondary" data-tu="title">Title Case</button>
+      <button type="button" class="btn btn-secondary" data-tu="trim">Clean Spaces</button>
+      <button type="button" class="btn btn-secondary" data-tu="slug">slug-case</button>
+      <button type="button" class="btn btn-secondary" data-tu="reverse">Reverse</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Transformed Text">
+    <div class="field-group">
+      <label class="field-label" for="tu-output">Output</label>
+      <textarea
+        id="tu-output"
+        rows="6"
+        readonly
+        class="field-input"
+        style="border: 1px solid var(--color-border); border-radius: var(--radius-md);"
+      ></textarea>
+    </div>
+    <div class="calc-actions">
+      <button type="button" id="tu-copy" class="btn btn-secondary">Copy Output</button>
+      <button type="button" id="tu-clear" class="btn btn-ghost">Clear</button>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { transformText } from '../../lib/calculators/create-extra.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('text-util-calc');
+  if (root) {
+    const input = document.getElementById('tu-input');
+    const output = document.getElementById('tu-output');
+    root.querySelectorAll('[data-tu]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        output.value = transformText(input.value, btn.dataset.tu);
+      });
+    });
+    bindCopyButton(document.getElementById('tu-copy'), () => output.value);
+    document.getElementById('tu-clear')?.addEventListener('click', () => {
+      input.value = '';
+      output.value = '';
+    });
+  }
+</script>

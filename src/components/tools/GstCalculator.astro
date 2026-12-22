@@ -126,10 +126,16 @@
     let lastSummary = '';
     let lastQuery = '';
 
+    const triggerIfReady = () => {
+      const fd = new FormData(form);
+      if (fd.get('amount') && fd.get('gstRate') !== '') run();
+    };
+
     root.querySelectorAll('[data-gst-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         modeInput.value = btn.dataset.gstMode;
         root.querySelectorAll('[data-gst-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        triggerIfReady();
       });
     });
 
@@ -137,6 +143,7 @@
       btn.addEventListener('click', () => {
         supplyInput.value = btn.dataset.supply;
         root.querySelectorAll('[data-supply]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        triggerIfReady();
       });
     });
 
@@ -144,6 +151,7 @@
       btn.addEventListener('click', () => {
         rateInput.value = btn.dataset.gstPreset;
         root.querySelectorAll('[data-gst-preset]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        triggerIfReady();
       });
     });
 

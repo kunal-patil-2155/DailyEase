@@ -163,7 +163,11 @@
     };
 
     root.querySelectorAll('[data-disc-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => setMode(btn.dataset.discMode));
+      btn.addEventListener('click', () => {
+        setMode(btn.dataset.discMode);
+        emptyEl.hidden = false;
+        resultsEl.hidden = true;
+      });
     });
 
     const run = () => {

@@ -1,0 +1,475 @@
+---
+/**
+ * Generic Config-Driven Calculator UI for standard form-to-result tools.
+ * Supports validation, live recalculation, Share Link, Print, Copy Result, and Local History.
+ * @prop {string} toolId
+ * @prop {string} toolName
+ * @prop {Array<{ name: string, label: string, type: 'number'|'date'|'text'|'select', prefix?: string, suffix?: string, placeholder?: string, defaultValue?: string, min?: string, max?: string, step?: string, options?: Array<{ value: string, label: string }> }>} fields
+ * @prop {string} submitLabel
+ * @prop {string} emptyText
+ */
+const { toolId, toolName, fields = [], submitLabel = 'Calculate', emptyText = 'Enter values to calculate.' } = Astro.props;
+---
+
+<div class="calc-layout formula-tool" id={`tool-${toolId}`} data-tool-id={toolId} data-tool-name={toolName}>
+  <form class="card calc-form" novalidate>
+    {fields.map((f) => (
+      <div class="field-group">
+        <label class="field-label" for={`${toolId}-${f.name}`}>{f.label}</label>
+        {f.type === 'select' ? (
+          <select
+            id={`${toolId}-${f.name}`}
+            name={f.name}
+            class="field-select field-select-standalone"
+            aria-describedby={`${toolId}-${f.name}-err`}
+          >
+            {(f.options || []).map((opt) => (
+              <option value={opt.value} selected={opt.value === f.defaultValue}>{opt.label}</option>
+            ))}
+          </select>
+        ) : (
+          <div class="input-wrap">
+            {f.prefix && <span class="input-affix" aria-hidden="true">{f.prefix}</span>}
+            <input
+              id={`${toolId}-${f.name}`}
+              name={f.name}
+              type={f.type}
+              inputmode={f.type === 'number' ? 'decimal' : undefined}
+              min={f.min}
+              max={f.max}
+              step={f.step || (f.type === 'number' ? 'any' : undefined)}
+              value={f.defaultValue}
+              placeholder={f.placeholder}
+              class="field-input"
+              aria-describedby={`${toolId}-${f.name}-err`}
+            />
+            {f.suffix && <span class="input-affix suffix" aria-hidden="true">{f.suffix}</span>}
+          </div>
+        )}
+        <p id={`${toolId}-${f.name}-err`} class="field-error" data-error-for={f.name} hidden></p>
+      </div>
+    ))}
+
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">{submitLabel}</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label={`${toolName} Results`}>
+    <div class="result-empty" data-ft-empty>{emptyText}</div>
+
+    <div data-ft-results hidden>
+      <div class="result-primary">
+        <div class="result-primary-label" data-ft-primary-label>Result</div>
+        <div class="result-primary-value" data-ft-primary-val>—</div>
+      </div>
+
+      <div class="result-rows" data-ft-rows></div>
+
+      <div class="calc-actions">
+        <button type="button" class="btn btn-secondary" data-ft-copy>Copy Result</button>
+        <button type="button" class="btn btn-secondary" data-ft-share>Share Link</button>
+        <button type="button" class="btn btn-ghost" data-ft-print>Print</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { calculateSip, calculateSimpleInterest, calculateCompoundInterest, calculateSalary } from '../../lib/calculators/finance-extra.js';
+  import { calculateMarksPercentage, calculateGrade, calculateExamCountdown } from '../../lib/calculators/student-extra.js';
+  import { calculateMileage, calculateTripBudget, calculateExpenseSplit } from '../../lib/calculators/travel-extra.js';
+  import { calculateElectricityCost, calculateApplianceConsumption, calculatePaintQuantity, calculateRoomArea, calculateAge } from '../../lib/calculators/home-extra.js';
+  import { calculateDateDifference } from '../../lib/calculators/create-extra.js';
+  import { formatINR, formatNumber, formatPercent } from '../../lib/utils/format.js';
+  import {
+    clearErrors,
+    showFieldError,
+    bindCopyButton,
+    bindShareButton,
+    bindPrintButton,
+    buildQueryString,
+    readQueryParams,
+    bindLiveRecalc,
+  } from '../../lib/utils/dom.js';
+  import { addHistoryEntry } from '../../lib/utils/history.js';
+
+  const RUNNERS = {
+    'sip-calculator': (p) => {
+      const r = calculateSip(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Estimated Future Value',
+        primaryVal: formatINR(d.totalValue),
+        rows: [
+          ['Invested Amount', formatINR(d.investedAmount)],
+          ['Estimated Returns', formatINR(d.estimatedReturns)],
+          ['Duration', `${d.months} months`],
+        ],
+        summary: `SIP Future Value: ${formatINR(d.totalValue)} (Invested: ${formatINR(d.investedAmount)})`,
+        inputSummary: `${formatINR(Number(p.monthlyInvestment))}/mo, ${p.annualRate}%, ${p.years}y`,
+      };
+    },
+    'simple-interest-calculator': (p) => {
+      const r = calculateSimpleInterest(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Total Amount',
+        primaryVal: formatINR(d.totalAmount),
+        rows: [
+          ['Principal', formatINR(d.principal)],
+          ['Simple Interest', formatINR(d.interest)],
+        ],
+        summary: `Simple Interest: ${formatINR(d.interest)} | Total: ${formatINR(d.totalAmount)}`,
+        inputSummary: `${formatINR(d.principal)}, ${p.annualRate}%, ${p.years}y`,
+      };
+    },
+    'compound-interest-calculator': (p) => {
+      const r = calculateCompoundInterest(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Maturity / Total Amount',
+        primaryVal: formatINR(d.totalAmount),
+        rows: [
+          ['Principal', formatINR(d.principal)],
+          ['Compound Interest', formatINR(d.interest)],
+        ],
+        summary: `Compound Interest: ${formatINR(d.interest)} | Total: ${formatINR(d.totalAmount)}`,
+        inputSummary: `${formatINR(d.principal)}, ${p.annualRate}%, ${p.years}y`,
+      };
+    },
+    'fd-calculator': (p) => {
+      const r = calculateCompoundInterest(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'FD Maturity Amount',
+        primaryVal: formatINR(d.totalAmount),
+        rows: [
+          ['Deposit Amount', formatINR(d.principal)],
+          ['Interest Earned', formatINR(d.interest)],
+        ],
+        summary: `FD Maturity: ${formatINR(d.totalAmount)} (Interest: ${formatINR(d.interest)})`,
+        inputSummary: `${formatINR(d.principal)}, ${p.annualRate}%, ${p.years}y`,
+      };
+    },
+    'salary-calculator': (p) => {
+      const r = calculateSalary(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Estimated Monthly In-Hand',
+        primaryVal: formatINR(d.monthlyInHand),
+        rows: [
+          ['Annual In-Hand (Pre-Tax)', formatINR(d.annualInHand)],
+          ['Annual Basic', formatINR(d.annualBasic)],
+          ['Employee PF (Annual)', formatINR(d.employeePfAnnual)],
+          ['Professional Tax (Annual)', formatINR(d.professionalTax)],
+        ],
+        summary: `Est. Monthly In-Hand: ${formatINR(d.monthlyInHand)} | Annual: ${formatINR(d.annualInHand)}`,
+        inputSummary: `CTC ${formatINR(d.annualCtc)}`,
+      };
+    },
+    'marks-percentage-calculator': (p) => {
+      const r = calculateMarksPercentage(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Marks Percentage',
+        primaryVal: formatPercent(d.percentage),
+        rows: [
+          ['Marks Obtained', formatNumber(d.obtained)],
+          ['Total Marks', formatNumber(d.total)],
+        ],
+        summary: `Marks: ${d.obtained}/${d.total} = ${formatPercent(d.percentage)}`,
+        inputSummary: `${d.obtained}/${d.total}`,
+      };
+    },
+    'grade-calculator': (p) => {
+      const r = calculateGrade(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Letter Grade',
+        primaryVal: d.letter,
+        rows: [
+          ['Score Percentage', formatPercent(d.percentage)],
+          ['10-Point Grade Point', String(d.gradePoint10)],
+        ],
+        summary: `Score ${formatPercent(d.percentage)} -> Grade ${d.letter} (${d.gradePoint10}/10)`,
+        inputSummary: `${formatPercent(d.percentage)}`,
+      };
+    },
+    'exam-countdown': (p) => {
+      const r = calculateExamCountdown(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: d.examName,
+        primaryVal: d.isPast ? `${Math.abs(d.daysRemaining)} day(s) ago` : `${d.daysRemaining} day(s) left`,
+        rows: [
+          ['Exam Date', d.examDate],
+          ['Full Weeks Remaining', String(d.weeksRemaining)],
+        ],
+        summary: `${d.examName} (${d.examDate}): ${d.daysRemaining} day(s) left`,
+        inputSummary: `${d.examName} (${d.examDate})`,
+      };
+    },
+    'mileage-calculator': (p) => {
+      const r = calculateMileage(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Vehicle Mileage',
+        primaryVal: `${formatNumber(d.mileage)} km/L`,
+        rows: [
+          ['Distance Travelled', `${formatNumber(d.distanceKm)} km`],
+          ['Fuel Consumed', `${formatNumber(d.fuelLitres)} L`],
+          ['Cost per km', formatINR(d.costPerKm)],
+        ],
+        summary: `Mileage: ${formatNumber(d.mileage)} km/L (${formatINR(d.costPerKm)}/km)`,
+        inputSummary: `${d.distanceKm} km, ${d.fuelLitres} L`,
+      };
+    },
+    'trip-budget-calculator': (p) => {
+      const r = calculateTripBudget(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Estimated Total Trip Budget',
+        primaryVal: formatINR(d.totalBudget),
+        rows: [
+          ['Cost per Person', formatINR(d.perPerson)],
+          ['Stay Total', formatINR(d.stayTotal)],
+          ['Food Total', formatINR(d.foodTotal)],
+          ['Transport + Misc', formatINR(d.transportCost + d.miscCost)],
+        ],
+        summary: `Trip Budget: ${formatINR(d.totalBudget)} (${formatINR(d.perPerson)}/person)`,
+        inputSummary: `${d.passengers} pax`,
+      };
+    },
+    'expense-splitter': (p) => {
+      const r = calculateExpenseSplit(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Cost per Person',
+        primaryVal: formatINR(d.perPerson),
+        rows: [
+          ['Base Bill', formatINR(d.totalAmount)],
+          ['Tip Amount', formatINR(d.tipAmount)],
+          ['Grand Total', formatINR(d.grandTotal)],
+        ],
+        summary: `Split ${formatINR(d.grandTotal)} among ${d.peopleCount}: ${formatINR(d.perPerson)}/person`,
+        inputSummary: `${formatINR(d.totalAmount)}, ${d.peopleCount} people`,
+      };
+    },
+    'electricity-cost-estimator': (p) => {
+      const r = calculateElectricityCost(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Estimated Electricity Bill',
+        primaryVal: formatINR(d.totalBill),
+        rows: [
+          ['Units Consumed', `${formatNumber(d.unitsKwh)} kWh`],
+          ['Energy Charge', formatINR(d.energyCharge)],
+          ['Fixed Charge', formatINR(d.fixedCharge)],
+        ],
+        summary: `Electricity Bill (${d.unitsKwh} kWh): ${formatINR(d.totalBill)}`,
+        inputSummary: `${d.unitsKwh} kWh`,
+      };
+    },
+    'appliance-consumption-calculator': (p) => {
+      const r = calculateApplianceConsumption(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: `Estimated Cost (${d.days} days)`,
+        primaryVal: formatINR(d.totalCost),
+        rows: [
+          ['Daily Energy', `${formatNumber(d.dailyKwh)} kWh/day`],
+          ['Total Energy', `${formatNumber(d.totalKwh)} kWh`],
+        ],
+        summary: `Appliance: ${formatNumber(d.totalKwh)} kWh = ${formatINR(d.totalCost)}`,
+        inputSummary: `${p.watts}W, ${p.hoursPerDay}h/day`,
+      };
+    },
+    'paint-quantity-calculator': (p) => {
+      const r = calculatePaintQuantity(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Paint Required',
+        primaryVal: `${formatNumber(d.litresRequired)} Litres`,
+        rows: [
+          ['Total Coated Area', `${formatNumber(d.totalArea)} sq ft`],
+          ['Number of Coats', String(d.coats)],
+        ],
+        summary: `Paint Required: ${formatNumber(d.litresRequired)} L (${d.coats} coats)`,
+        inputSummary: `${p.areaSqFt} sq ft, ${d.coats} coats`,
+      };
+    },
+    'room-area-calculator': (p) => {
+      const r = calculateRoomArea(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Room Area (sq ft)',
+        primaryVal: `${formatNumber(d.areaSqFt)} sq ft`,
+        rows: [
+          ['Area in Square Metres', `${formatNumber(d.areaSqM)} m²`],
+          ['With Waste Allowance', `${formatNumber(d.withWasteSqFt)} sq ft`],
+        ],
+        summary: `Room Area: ${formatNumber(d.areaSqFt)} sq ft (${formatNumber(d.areaSqM)} m²)`,
+        inputSummary: `${p.length} × ${p.width} ${d.unit}`,
+      };
+    },
+    'age-calculator': (p) => {
+      const r = calculateAge(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Exact Age',
+        primaryVal: `${d.years}y ${d.months}m ${d.days}d`,
+        rows: [['Total Days Lived', formatNumber(d.totalDays)]],
+        summary: `Age: ${d.years} years, ${d.months} months, ${d.days} days (${formatNumber(d.totalDays)} days)`,
+        inputSummary: `DOB ${p.birthDate}`,
+      };
+    },
+    'date-difference-calculator': (p) => {
+      const r = calculateDateDifference(p);
+      if (!r.ok) return r;
+      const d = r.data;
+      return {
+        ok: true,
+        primaryLabel: 'Total Days Between Dates',
+        primaryVal: `${formatNumber(d.totalDays)} days`,
+        rows: [['Weeks + Days', `${d.weeks} week(s), ${d.remainingDays} day(s)`]],
+        summary: `Date Difference: ${d.totalDays} days (${d.weeks}w ${d.remainingDays}d)`,
+        inputSummary: `${p.startDate} → ${p.endDate}`,
+      };
+    },
+  };
+
+  document.querySelectorAll('.formula-tool').forEach((root) => {
+    const toolId = root.dataset.toolId;
+    const toolName = root.dataset.toolName;
+    const runner = RUNNERS[toolId];
+    if (!runner) return;
+
+    const form = root.querySelector('form');
+    const emptyEl = root.querySelector('[data-ft-empty]');
+    const resultsEl = root.querySelector('[data-ft-results]');
+    const primaryLabelEl = root.querySelector('[data-ft-primary-label]');
+    const primaryValEl = root.querySelector('[data-ft-primary-val]');
+    const rowsEl = root.querySelector('[data-ft-rows]');
+    const copyBtn = root.querySelector('[data-ft-copy]');
+    const shareBtn = root.querySelector('[data-ft-share]');
+    const printBtn = root.querySelector('[data-ft-print]');
+    const fieldNames = Array.from(form.elements).map((el) => el.name).filter(Boolean);
+    let lastSummary = '';
+    let lastQuery = '';
+
+    const run = () => {
+      clearErrors(root);
+      const fd = new FormData(form);
+      const params = {};
+      fieldNames.forEach((n) => {
+        params[n] = fd.get(n);
+      });
+
+      const out = runner(params);
+      if (!out.ok) {
+        emptyEl.hidden = false;
+        resultsEl.hidden = true;
+        showFieldError(root, out.error.field, out.error.message);
+        return;
+      }
+
+      primaryLabelEl.textContent = out.primaryLabel;
+      primaryValEl.textContent = out.primaryVal;
+      rowsEl.replaceChildren();
+      out.rows.forEach(([label, val]) => {
+        const row = document.createElement('div');
+        row.className = 'result-row';
+        const l = document.createElement('span');
+        l.className = 'result-row-label';
+        l.textContent = label;
+        const v = document.createElement('span');
+        v.className = 'result-row-value';
+        v.textContent = val;
+        row.appendChild(l);
+        row.appendChild(v);
+        rowsEl.appendChild(row);
+      });
+
+      lastSummary = out.summary;
+      lastQuery = buildQueryString(params);
+      addHistoryEntry({
+        toolId,
+        toolName,
+        inputSummary: out.inputSummary,
+        resultSummary: out.primaryVal,
+        urlQuery: lastQuery,
+      });
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    };
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      run();
+    });
+
+    bindLiveRecalc(form, () => {
+      const fd = new FormData(form);
+      const requiredFilled = fieldNames.every((n) => {
+        const el = form.elements.namedItem(n);
+        return el && (el.type === 'select-one' || String(fd.get(n) || '').trim() !== '');
+      });
+      if (requiredFilled) run();
+    });
+
+    const qp = readQueryParams(fieldNames);
+    if (Object.keys(qp).length > 0) {
+      for (const [k, v] of Object.entries(qp)) {
+        const el = form.elements.namedItem(k);
+        if (el) el.value = v;
+      }
+      run();
+    }
+
+    form.addEventListener('reset', () => {
+      clearErrors(root);
+      emptyEl.hidden = false;
+      resultsEl.hidden = true;
+      lastSummary = '';
+      lastQuery = '';
+    });
+
+    bindCopyButton(copyBtn, () => lastSummary);
+    bindShareButton(shareBtn, () => lastQuery);
+    bindPrintButton(printBtn);
+  });
+</script>

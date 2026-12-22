@@ -1,0 +1,96 @@
+---
+/**
+ * Local-First Daily Habit Tracker (localStorage: de_habits)
+ */
+---
+
+<div class="calc-layout" id="habit-tool">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="habit-input">New Daily Habit</label>
+      <div class="input-wrap">
+        <input id="habit-input" type="text" class="field-input" placeholder="e.g. Read 20 minutes" />
+      </div>
+      <p id="habit-err" class="field-error" role="alert" hidden></p>
+    </div>
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Add Habit</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Habit Tracker">
+    <div id="habit-empty" class="result-empty">No habits added yet.</div>
+    <ul id="habit-list" style="list-style:none;padding:0;margin:0;display:grid;gap:8px;"></ul>
+  </section>
+</div>
+
+<script>
+  import { safeGet, safeSet } from '../../lib/utils/storage.js';
+
+  const root = document.getElementById('habit-tool');
+  if (root) {
+    const form = root.querySelector('form');
+    const input = document.getElementById('habit-input');
+    const listEl = document.getElementById('habit-list');
+    const emptyEl = document.getElementById('habit-empty');
+    const errEl = document.getElementById('habit-err');
+    const today = new Date().toISOString().slice(0, 10);
+    let habits = safeGet('habits', []);
+    if (!Array.isArray(habits)) habits = [];
+
+    const saveAndRender = () => {
+      safeSet('habits', habits);
+      listEl.replaceChildren();
+      emptyEl.hidden = habits.length > 0;
+      habits.forEach((h, idx) => {
+        const li = document.createElement('li');
+        li.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid var(--color-border);border-radius:var(--radius-md);';
+        const doneToday = h.lastDone === today;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `btn ${doneToday ? 'btn-primary' : 'btn-secondary'}`;
+        btn.textContent = doneToday ? `✓ ${h.name} (${h.streak}d)` : `${h.name} (${h.streak}d)`;
+        btn.addEventListener('click', () => {
+          if (h.lastDone !== today) {
+            h.streak = (h.streak || 0) + 1;
+            h.lastDone = today;
+            saveAndRender();
+          }
+        });
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn btn-ghost';
+        del.textContent = 'Delete';
+        del.setAttribute('aria-label', `Delete ${h.name}`);
+        del.addEventListener('click', () => {
+          habits.splice(idx, 1);
+          saveAndRender();
+        });
+        li.appendChild(btn);
+        li.appendChild(del);
+        listEl.appendChild(li);
+      });
+    };
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (!name) {
+        errEl.textContent = 'Please enter a habit name.';
+        errEl.hidden = false;
+        input.focus();
+        return;
+      }
+      errEl.hidden = true;
+      habits.push({ name, streak: 0, lastDone: '' });
+      input.value = '';
+      saveAndRender();
+    });
+
+    input.addEventListener('input', () => {
+      if (!errEl.hidden && input.value.trim()) errEl.hidden = true;
+    });
+
+    saveAndRender();
+  }
+</script>

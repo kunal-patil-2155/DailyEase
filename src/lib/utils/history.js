@@ -30,18 +30,23 @@ export function addHistoryEntry(entry) {
   if (top && top.toolId === entry.toolId && top.urlQuery === entry.urlQuery) {
     return current;
   }
-  const next = [
-    {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      toolId: entry.toolId,
-      toolName: entry.toolName || entry.toolId,
-      timestamp: new Date().toISOString(),
-      inputSummary: entry.inputSummary || '',
-      resultSummary: entry.resultSummary,
-      urlQuery: entry.urlQuery || '',
-    },
-    ...current,
-  ].slice(0, MAX_HISTORY);
+  const nowMs = Date.now();
+  const isRapidUpdate =
+    top &&
+    top.toolId === entry.toolId &&
+    nowMs - new Date(top.timestamp).getTime() < 3000;
+
+  const newItem = {
+    id: `${nowMs}-${Math.random().toString(36).slice(2, 7)}`,
+    toolId: entry.toolId,
+    toolName: entry.toolName || entry.toolId,
+    timestamp: new Date(nowMs).toISOString(),
+    inputSummary: entry.inputSummary || '',
+    resultSummary: entry.resultSummary,
+    urlQuery: entry.urlQuery || '',
+  };
+
+  const next = (isRapidUpdate ? [newItem, ...current.slice(1)] : [newItem, ...current]).slice(0, MAX_HISTORY);
 
   safeSet(HISTORY_KEY, next);
   if (typeof window !== 'undefined') {

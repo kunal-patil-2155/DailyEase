@@ -401,4 +401,229 @@ export const TOOL_CONTENT = {
       { label: 'Explore Create & Convert tools', href: '/category/create-convert/' },
     ],
   },
+  'sip-calculator': {
+    whatItDoes:
+      'Estimates the future value of a Systematic Investment Plan (SIP) using monthly compounding, showing total invested amount, estimated returns, and maturity value.',
+    whenToUse: [
+      'Planning monthly mutual fund investments for long-term goals like retirement or education.',
+      'Comparing how different expected annual return rates or tenures affect corpus growth.',
+    ],
+    howToUse: [
+      'Enter your monthly SIP investment amount in INR.',
+      'Enter the expected annual return rate (%) and investment tenure in years.',
+      'Review the total invested amount, estimated wealth gain, and final maturity value.',
+    ],
+    resultExplanation:
+      'Total Invested is Monthly SIP × Months. Maturity Value uses the standard future-value-of-annuity-due formula assuming monthly compounding.',
+    formula: 'FV = P × [((1 + i)^n - 1) / i] × (1 + i), where i = annual rate / 12 / 100 and n = months',
+    assumptions: [
+      'Assumes a constant rate of return compounded monthly; actual mutual fund returns vary with market performance.',
+      'Does not deduct exit loads, expense ratios, or capital gains taxes.',
+    ],
+    examples: [
+      {
+        title: '₹5,000 monthly SIP for 10 years at 12% p.a.',
+        inputs: 'Monthly SIP: ₹5,000 | Expected Return: 12% | Tenure: 10 years',
+        result: 'Total Invested: ₹6,00,000 | Est. Returns: ₹5,61,695 | Maturity Value: ₹11,61,695',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Does this SIP calculator guarantee mutual fund returns?',
+        a: 'No. Mutual fund returns are market-linked. The calculator projects growth based on the expected annual return rate you enter.',
+      },
+      {
+        q: 'Are taxes or expense ratios included?',
+        a: 'No. Long-term or short-term capital gains tax and fund expense ratios are not deducted from the projected value.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Compare with lump-sum growth in Compound Interest Calculator', href: '/tools/compound-interest-calculator/' },
+      { label: 'Compare with Fixed Deposit returns in FD Calculator', href: '/tools/fd-calculator/' },
+    ],
+  },
+  'fd-calculator': {
+    whatItDoes:
+      'Calculates Fixed Deposit (FD) maturity amount and total interest earned using quarterly compounding, which is standard for most Indian banks.',
+    whenToUse: [
+      'Estimating returns before booking a bank or post-office fixed deposit.',
+      'Comparing interest earned across different tenures and deposit amounts.',
+    ],
+    howToUse: [
+      'Enter the principal deposit amount in INR.',
+      'Enter the annual interest rate (%) and tenure in years.',
+    ],
+    resultExplanation:
+      'Maturity Amount is the sum of your principal and compounded interest. Interest Earned is Maturity Amount minus Principal.',
+    formula: 'A = P × (1 + r / 4)^(4 × t), where r = annual rate / 100 and t = tenure in years',
+    assumptions: [
+      'Assumes quarterly compounding without premature withdrawal penalties.',
+      'TDS (Tax Deducted at Source) is not deducted from the displayed maturity amount.',
+    ],
+    examples: [
+      {
+        title: '₹1,00,000 FD for 3 years at 7% p.a.',
+        inputs: 'Principal: ₹1,00,000 | Rate: 7% | Tenure: 3 years',
+        result: 'Maturity Amount: ₹1,23,144 | Interest Earned: ₹23,144',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Why does the FD calculator use quarterly compounding?',
+        a: 'Most Indian commercial banks compound fixed deposit interest quarterly and credit it either quarterly or at maturity.',
+      },
+      {
+        q: 'Is TDS deducted from the result?',
+        a: 'No. The calculator shows gross interest before any applicable TDS or income tax.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Compare with monthly investments in SIP Calculator', href: '/tools/sip-calculator/' },
+      { label: 'Check simple interest in Simple Interest Calculator', href: '/tools/simple-interest-calculator/' },
+    ],
+  },
+  'in-hand-salary-calculator': {
+    whatItDoes:
+      'Estimates monthly and annual take-home (in-hand) salary from annual CTC after deducting employer/employee PF, professional tax, and estimated income tax.',
+    whenToUse: [
+      'Evaluating a new job offer CTC and estimating actual monthly bank credit.',
+      'Comparing take-home pay across different variable bonus or deduction structures.',
+    ],
+    howToUse: [
+      'Enter your annual CTC (Cost to Company) in INR.',
+      'Adjust annual bonus/variable pay, monthly PF, and professional tax if applicable.',
+    ],
+    resultExplanation:
+      'Monthly In-Hand shows your estimated monthly net pay after standard deductions. Annual Deductions summarizes total PF, professional tax, and estimated tax.',
+    formula: 'Net Annual = CTC - Bonus - PF - Professional Tax - Estimated Tax',
+    assumptions: [
+      'Provides an estimate for quick budgeting; actual payroll deductions depend on your company salary structure and chosen tax regime.',
+    ],
+    examples: [
+      {
+        title: '₹12,00,000 CTC with ₹200/month Professional Tax',
+        inputs: 'Annual CTC: ₹12,00,000 | Bonus: ₹0 | Monthly PF: ₹1,800 | PT: ₹200',
+        result: 'Shows estimated monthly in-hand pay and annual deduction breakdown.',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Why is my actual payslip slightly different from the estimate?',
+        a: 'Companies structure Basic, HRA, Special Allowance, and PF differently, and your chosen tax regime and declarations affect TDS.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Plan monthly savings with the SIP Calculator', href: '/tools/sip-calculator/' },
+      { label: 'Calculate loan affordability with the EMI Calculator', href: '/tools/emi-calculator/' },
+    ],
+  },
+  'age-calculator': {
+    whatItDoes:
+      'Calculates exact age in years, months, and days between your date of birth and a target date, plus total days lived.',
+    whenToUse: [
+      'Checking exact age eligibility for Indian competitive exams, school admissions, or passport forms.',
+      'Finding the exact duration between a birth date and any reference date.',
+    ],
+    howToUse: [
+      'Select your Date of Birth.',
+      'Optionally change the "Age as of" date (defaults to today).',
+    ],
+    resultExplanation:
+      'Displays completed years, months, and days, along with total days lived.',
+    formula: 'Calendar-aware year, month, and day difference accounting for leap years and varying month lengths.',
+    assumptions: [
+      'Uses the Gregorian calendar; date of birth must not be in the future relative to the target date.',
+    ],
+    examples: [
+      {
+        title: 'Born 15 August 2000, checked on 15 August 2026',
+        inputs: 'DOB: 2000-08-15 | Target: 2026-08-15',
+        result: '26 years, 0 months, 0 days',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Does the Age Calculator account for leap years?',
+        a: 'Yes. Calendar month lengths and leap years (such as 29 February) are handled accurately.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Measure any two dates with Date Difference Calculator', href: '/tools/date-difference-calculator/' },
+      { label: 'Track upcoming tests with Exam Countdown', href: '/tools/exam-countdown/' },
+    ],
+  },
+  'qr-code-generator': {
+    whatItDoes:
+      'Generates scannable QR codes locally in your browser for URLs, UPI payment links, Wi-Fi text, or plain notes, with one-click SVG and PNG downloads.',
+    whenToUse: [
+      'Creating a quick QR code for a website link, portfolio, or event registration form.',
+      'Generating offline-safe QR codes without uploading text to third-party servers.',
+    ],
+    howToUse: [
+      'Enter any URL or text.',
+      'Select size and error correction level, then click Generate QR Code and download as SVG or PNG.',
+    ],
+    resultExplanation:
+      'Renders a crisp vector SVG QR code immediately in the browser.',
+    formula: 'Standard QR Code matrix encoding generated locally via client-side JavaScript.',
+    assumptions: [
+      'All QR generation happens locally in your browser; no text is sent to any server.',
+    ],
+    examples: [
+      {
+        title: 'Website URL QR Code',
+        inputs: 'Text: https://dailyease-mu.vercel.app/ | Size: 256px | Error Correction: M',
+        result: 'Generates a scannable 256×256 SVG/PNG QR code.',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Is my QR code data sent to a server?',
+        a: 'No. The QR code is generated entirely in your browser.',
+      },
+      {
+        q: 'Which format should I download: SVG or PNG?',
+        a: 'Use SVG for printing or scaling to any size without blurriness; use PNG for quick sharing on WhatsApp, slides, or documents.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Count characters before encoding with Word Counter', href: '/tools/word-counter/' },
+      { label: 'Format text with Text Utilities', href: '/tools/text-utilities/' },
+    ],
+  },
+  'image-compressor': {
+    whatItDoes:
+      'Compresses JPG, PNG, and WebP images locally in your browser using HTML5 Canvas, showing original vs. compressed size and savings percentage.',
+    whenToUse: [
+      'Reducing photo file size before uploading to Indian government portals, job forms, or college applications.',
+      'Shrinking images for faster website or email sharing without uploading private photos to a server.',
+    ],
+    howToUse: [
+      'Select an image file (JPG, PNG, or WebP).',
+      'Adjust quality and optional max width, then download the compressed image.',
+    ],
+    resultExplanation:
+      'Shows the original size, compressed size, and percentage saved, with a direct download link.',
+    formula: 'Client-side Canvas re-encoding at the selected quality and maximum width.',
+    assumptions: [
+      'Images never leave your device; all processing runs locally in your browser.',
+    ],
+    examples: [
+      {
+        title: 'Compressing a 2 MB photo for an online form',
+        inputs: 'Quality: 75% | Max Width: 1200px | Format: JPEG',
+        result: 'Typically reduces file size by 60–85% while keeping text and faces clear.',
+      },
+    ],
+    faqs: [
+      {
+        q: 'Are my photos uploaded to any server?',
+        a: 'No. Compression runs 100% locally in your browser using HTML5 Canvas.',
+      },
+    ],
+    contextualLinks: [
+      { label: 'Generate a QR code with QR Code Generator', href: '/tools/qr-code-generator/' },
+      { label: 'Convert file sizes in Unit Converter', href: '/tools/unit-converter/' },
+    ],
+  },
 };

@@ -165,7 +165,11 @@
     };
 
     root.querySelectorAll('[data-vehicle-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => setVehicleMode(btn.dataset.vehicleMode));
+      btn.addEventListener('click', () => {
+        setVehicleMode(btn.dataset.vehicleMode);
+        emptyEl.hidden = false;
+        resultsEl.hidden = true;
+      });
     });
 
     const run = () => {

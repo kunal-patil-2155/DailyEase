@@ -1,0 +1,103 @@
+---
+/**
+ * Local-First Deadline Planner (localStorage: de_deadlines)
+ */
+---
+
+<div class="calc-layout" id="deadline-tool">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="dl-name">Task / Deadline</label>
+      <div class="input-wrap">
+        <input id="dl-name" type="text" class="field-input" placeholder="e.g. Project submission" />
+      </div>
+    </div>
+    <div class="field-group">
+      <label class="field-label" for="dl-date">Due Date</label>
+      <div class="input-wrap">
+        <input id="dl-date" type="date" class="field-input" />
+      </div>
+      <p id="dl-err" class="field-error" role="alert" hidden></p>
+    </div>
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Add Deadline</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Deadlines">
+    <div id="dl-empty" class="result-empty">No deadlines added yet.</div>
+    <ul id="dl-list" style="list-style:none;padding:0;margin:0;display:grid;gap:8px;"></ul>
+  </section>
+</div>
+
+<script>
+  import { safeGet, safeSet } from '../../lib/utils/storage.js';
+
+  const root = document.getElementById('deadline-tool');
+  if (root) {
+    const form = root.querySelector('form');
+    const nameInput = document.getElementById('dl-name');
+    const dateInput = document.getElementById('dl-date');
+    const listEl = document.getElementById('dl-list');
+    const emptyEl = document.getElementById('dl-empty');
+    const errEl = document.getElementById('dl-err');
+    let items = safeGet('deadlines', []);
+    if (!Array.isArray(items)) items = [];
+
+    const saveAndRender = () => {
+      items.sort((a, b) => a.date.localeCompare(b.date));
+      safeSet('deadlines', items);
+      listEl.replaceChildren();
+      emptyEl.hidden = items.length > 0;
+      const now = new Date();
+      const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+
+      items.forEach((item, idx) => {
+        const li = document.createElement('li');
+        li.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid var(--color-border);border-radius:var(--radius-md);';
+        const dMs = new Date(`${item.date}T00:00:00`).getTime();
+        const daysLeft = Math.ceil((dMs - todayMs) / 86400000);
+        const span = document.createElement('span');
+        span.textContent = `${item.name} (${item.date}) — ${daysLeft < 0 ? 'Overdue' : `${daysLeft}d left`}`;
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn btn-ghost';
+        del.textContent = 'Delete';
+        del.setAttribute('aria-label', `Delete ${item.name}`);
+        del.addEventListener('click', () => {
+          items.splice(idx, 1);
+          saveAndRender();
+        });
+        li.appendChild(span);
+        li.appendChild(del);
+        listEl.appendChild(li);
+      });
+    };
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = nameInput.value.trim();
+      const date = dateInput.value;
+      if (!name || !date) {
+        errEl.textContent = 'Please enter both a task name and due date.';
+        errEl.hidden = false;
+        if (!name) nameInput.focus();
+        else dateInput.focus();
+        return;
+      }
+      errEl.hidden = true;
+      items.push({ name, date });
+      nameInput.value = '';
+      dateInput.value = '';
+      saveAndRender();
+    });
+
+    [nameInput, dateInput].forEach((el) => {
+      el.addEventListener('input', () => {
+        if (!errEl.hidden && nameInput.value.trim() && dateInput.value) errEl.hidden = true;
+      });
+    });
+
+    saveAndRender();
+  }
+</script>

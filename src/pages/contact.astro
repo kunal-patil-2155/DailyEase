@@ -2,7 +2,8 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Breadcrumb from '../components/common/Breadcrumb.astro';
 
-const contactEmail = import.meta.env.PUBLIC_CONTACT_EMAIL || 'contact@example.com';
+const contactEmail = import.meta.env.PUBLIC_CONTACT_EMAIL || 'kunaldev2155@gmail.com';
+const formEndpoint = `https://formsubmit.co/ajax/${contactEmail}`;
 const breadcrumbs = [
   { label: 'Home', href: '/' },
   { label: 'Contact' },
@@ -17,13 +18,146 @@ const breadcrumbs = [
     <Breadcrumb items={breadcrumbs} />
     <h1>Contact</h1>
     <p>
-      Have feedback, a bug report, or a suggestion for a new everyday utility? You can reach us via email:
+      Have feedback, a bug report, or a suggestion for a new everyday utility? Send us a message using
+      the form below, or email us directly at <a href={`mailto:${contactEmail}`}>{contactEmail}</a>.
     </p>
-    <p>
-      <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
-    </p>
-    <p class="text-secondary">
-      <em>Note: This contact address is a configurable placeholder (<code>PUBLIC_CONTACT_EMAIL</code>) for development and will be updated prior to public launch.</em>
-    </p>
+
+    <form id="contact-form" class="card calc-form" data-endpoint={formEndpoint} novalidate style="max-width: 640px; margin-top: 1.5rem;">
+      <input type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" />
+
+      <div class="field-group">
+        <label class="field-label" for="contact-name">Name <span aria-hidden="true">*</span></label>
+        <div class="input-wrap">
+          <input id="contact-name" name="name" type="text" class="field-input" required autocomplete="name" placeholder="Your name" />
+        </div>
+        <p id="err-name" class="field-error" role="alert" hidden></p>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="contact-email">Email Address <span aria-hidden="true">*</span></label>
+        <div class="input-wrap">
+          <input id="contact-email" name="email" type="email" class="field-input" required autocomplete="email" placeholder="you@example.com" />
+        </div>
+        <p id="err-email" class="field-error" role="alert" hidden></p>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="contact-subject">Subject <span aria-hidden="true">*</span></label>
+        <div class="input-wrap">
+          <input id="contact-subject" name="subject" type="text" class="field-input" required placeholder="e.g. Bug report or tool suggestion" />
+        </div>
+        <p id="err-subject" class="field-error" role="alert" hidden></p>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="contact-message">Message <span aria-hidden="true">*</span></label>
+        <textarea
+          id="contact-message"
+          name="message"
+          rows="5"
+          class="field-input"
+          required
+          style="border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0.625rem 0.75rem; width: 100%;"
+          placeholder="Describe your question, feedback, or issue..."
+        ></textarea>
+        <p id="err-message" class="field-error" role="alert" hidden></p>
+      </div>
+
+      <div id="contact-status" role="status" aria-live="polite" hidden style="padding: 0.75rem 1rem; border-radius: var(--radius-md); margin-bottom: 1rem;"></div>
+
+      <div class="calc-actions">
+        <button type="submit" id="contact-submit" class="btn btn-primary">Send Message</button>
+      </div>
+    </form>
   </div>
 </BaseLayout>
+
+<script>
+  const form = document.getElementById('contact-form');
+  if (form) {
+    const endpoint = form.dataset.endpoint;
+    const submitBtn = document.getElementById('contact-submit');
+    const statusEl = document.getElementById('contact-status');
+    const fields = {
+      name: { input: document.getElementById('contact-name'), err: document.getElementById('err-name'), label: 'Please enter your name.' },
+      email: { input: document.getElementById('contact-email'), err: document.getElementById('err-email'), label: 'Please enter a valid email address.' },
+      subject: { input: document.getElementById('contact-subject'), err: document.getElementById('err-subject'), label: 'Please enter a subject.' },
+      message: { input: document.getElementById('contact-message'), err: document.getElementById('err-message'), label: 'Please enter your message.' },
+    };
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    let isSubmitting = false;
+
+    const showStatus = (msg, isError) => {
+      statusEl.textContent = msg;
+      statusEl.hidden = false;
+      statusEl.style.background = isError ? 'rgba(220, 38, 38, 0.1)' : 'rgba(22, 163, 74, 0.1)';
+      statusEl.style.border = `1px solid ${isError ? 'var(--color-error, #DC2626)' : 'var(--color-success, #16A34A)'}`;
+      statusEl.style.color = isError ? 'var(--color-error, #DC2626)' : 'var(--color-success, #16A34A)';
+    };
+
+    Object.values(fields).forEach(({ input, err }) => {
+      input.addEventListener('input', () => {
+        if (!err.hidden) err.hidden = true;
+      });
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (isSubmitting) return;
+
+      let firstInvalid = null;
+      Object.entries(fields).forEach(([key, { input, err, label }]) => {
+        const val = input.value.trim();
+        const valid = key === 'email' ? emailRegex.test(val) : val.length > 0;
+        if (!valid) {
+          err.textContent = label;
+          err.hidden = false;
+          if (!firstInvalid) firstInvalid = input;
+        } else {
+          err.hidden = true;
+        }
+      });
+
+      if (firstInvalid) {
+        firstInvalid.focus();
+        return;
+      }
+
+      isSubmitting = true;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Sending...';
+      statusEl.hidden = true;
+
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            name: fields.name.input.value.trim(),
+            email: fields.email.input.value.trim(),
+            _replyto: fields.email.input.value.trim(),
+            subject: fields.subject.input.value.trim(),
+            _subject: `New DailyEase Support Query: ${fields.subject.input.value.trim()}`,
+            message: fields.message.input.value.trim(),
+            _honey: form.querySelector('input[name="_honey"]')?.value || '',
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || (data.success !== true && data.success !== 'true')) {
+          throw new Error(data.message || 'Unable to send message right now.');
+        }
+        showStatus('Thank you! Your message has been sent. We will reply to your email soon.', false);
+        form.reset();
+      } catch {
+        showStatus('Sorry, we could not deliver your message right now. Your text has been preserved — please try again or email kunaldev2155@gmail.com directly.', true);
+      } finally {
+        isSubmitting = false;
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Send Message';
+      }
+    });
+  }
+</script>

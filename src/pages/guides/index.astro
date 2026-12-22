@@ -1,0 +1,52 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Breadcrumb from '../../components/common/Breadcrumb.astro';
+import Card from '../../components/common/Card.astro';
+
+const GUIDES = [
+  {
+    slug: 'how-emi-works-in-india',
+    title: 'How Loan EMI & Prepayments Work in India',
+    description: 'Understand reducing-balance EMI math, principal vs interest share, and how lump-sum part-payments save interest.',
+  },
+  {
+    slug: 'understanding-gst-in-india',
+    title: 'Understanding GST: Exclusive, Inclusive, CGST, SGST & IGST',
+    description: 'Learn how to add or extract GST accurately and when intra-state vs inter-state tax splits apply.',
+  },
+  {
+    slug: 'college-attendance-and-cgpa-guide',
+    title: 'College Attendance & Credit-Weighted CGPA Explained',
+    description: 'How to plan around institutional attendance thresholds and calculate credit-weighted CGPA.',
+  },
+];
+
+const breadcrumbs = [
+  { label: 'Home', href: '/' },
+  { label: 'Guides' },
+];
+---
+
+<BaseLayout
+  title="Guides — DailyEase"
+  description="Practical, plain-English guides explaining everyday finance, tax, and student calculations."
+>
+  <div class="container section">
+    <Breadcrumb items={breadcrumbs} />
+    <header style="margin-bottom: var(--space-8); max-width: 65ch;">
+      <h1>Guides</h1>
+      <p class="text-secondary" style="margin-top: var(--space-2);">
+        Plain-English explanations and practical examples behind DailyEase calculators.
+      </p>
+    </header>
+
+    <div class="grid grid-3">
+      {GUIDES.map((g) => (
+        <Card href={`/guides/${g.slug}/`}>
+          <h2 style="font-size: var(--text-lg); margin-bottom: var(--space-2);">{g.title}</h2>
+          <p class="text-secondary" style="font-size: var(--text-sm);">{g.description}</p>
+        </Card>
+      ))}
+    </div>
+  </div>
+</BaseLayout>

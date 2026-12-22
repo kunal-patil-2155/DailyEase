@@ -26,7 +26,7 @@ test('History: stores, caps at 50, deletes individually, and clears all with moc
   try {
     for (let i = 1; i <= 55; i++) {
       addHistoryEntry({
-        toolId: 'percentage-calculator',
+        toolId: `tool-${i}`,
         toolName: 'Percentage Calculator',
         inputSummary: `case ${i}`,
         resultSummary: `${i}`,

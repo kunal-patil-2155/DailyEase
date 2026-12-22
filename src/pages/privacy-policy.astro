@@ -15,7 +15,9 @@ const breadcrumbs = [
   <div class="container section prose">
     <Breadcrumb items={breadcrumbs} />
     <h1>Privacy Policy</h1>
-    <p><em>Initial draft — subject to legal review prior to public launch or monetization activation.</em></p>
+    <p>
+      <em>Last reviewed: 22 December 2026. Operator: Kunal Patil (Individual owner/operator). Initial draft — subject to legal review prior to public launch or monetization activation.</em>
+    </p>
 
     <h2>1. Local-First Processing</h2>
     <p>
@@ -23,11 +25,27 @@ const breadcrumbs = [
       and we do not collect or store your calculator inputs on a server.
     </p>
 
-    <h2>2. Browser Storage (localStorage)</h2>
+    <h2>2. First-Party Browser Storage (localStorage)</h2>
     <p>
-      DailyEase may store non-sensitive preferences in your browser's <code>localStorage</code> (such as your
-      chosen light or dark theme under <code>de_theme</code>). You can clear this data at any time through your
-      browser settings.
+      DailyEase stores non-sensitive preferences, recent calculations, and local productivity items in your
+      browser's <code>localStorage</code>:
+    </p>
+    <ul>
+      <li><code>de_theme</code>: Stores your chosen light or dark theme preference.</li>
+      <li>
+        <code>de_calc_history</code>: Stores up to 50 recent calculations (tool name, timestamp, input
+        summary, result summary, and query parameters) so you can reopen or review them locally.
+      </li>
+      <li><code>de_todo_items</code>: Stores tasks added in the To-Do List tool locally on your device.</li>
+      <li><code>de_habits</code>: Stores habit names, streaks, and completion dates in the Habit Tracker tool.</li>
+      <li><code>de_deadlines</code>: Stores deadline titles and due dates in the Deadline Planner tool.</li>
+    </ul>
+    <p>
+      This first-party browser storage remains on your device and is never transmitted to a server unless you
+      explicitly share a generated URL. Note that shareable URLs encode calculator inputs in the query
+      string. You can delete individual history items or clear all history at any time using the
+      <strong>Delete</strong> or <strong>Clear All</strong> controls below any calculator, or by clearing
+      your browser storage.
     </p>
 
     <h2>3. Advertising, Affiliates &amp; Measurement</h2>
@@ -40,6 +58,37 @@ const breadcrumbs = [
       If display advertising, affiliate links, or privacy-conscious measurement are enabled in a future
       release, this policy will be updated and any applicable consent or legal notices will be reviewed and
       added before activation.
+    </p>
+
+    <h2>4. Third-Party Contact Form Processing (FormSubmit)</h2>
+    <p>
+      Unlike our local-first calculators, submitting a message through the <a href="/contact/">Contact page</a>
+      transmits your <strong>name, email address, subject, and message</strong> to a third-party form
+      processor, <strong>FormSubmit</strong> (<code>formsubmit.co</code>), for delivery to our support inbox
+      at <a href="mailto:kunaldev2155@gmail.com">kunaldev2155@gmail.com</a>.
+    </p>
+    <ul>
+      <li>
+        <strong>Third-party processing &amp; retention:</strong> FormSubmit applies anti-spam and CAPTCHA
+        checks and documents a 30-day submission retention window on its service.
+      </li>
+      <li>
+        <strong>Email inbox retention:</strong> Delivered messages may remain in the recipient's email inbox
+        (<code>kunaldev2155@gmail.com</code>) as needed to respond to your inquiry.
+      </li>
+      <li>
+        <strong>No DailyEase database or localStorage:</strong> DailyEase does not independently store
+        submitted contact messages in its own database or in your browser's <code>localStorage</code>.
+      </li>
+    </ul>
+
+    <h2>5. Indian Data Protection Context (DPDP Act, 2023 &amp; Rules, 2025)</h2>
+    <p>
+      DailyEase is built with minimal data collection. Under India's Digital Personal Data Protection Act,
+      2023 and the Digital Personal Data Protection Rules, 2025 (notified on 13 November 2025 with staggered
+      commencement: procedural/Board rules on 13 November 2025, Consent Manager rules on 13 November 2026,
+      and substantive Data Fiduciary obligations scheduled for 13 May 2027), this draft policy will be
+      reviewed with legal counsel as applicable provisions take effect.
     </p>
   </div>
 </BaseLayout>

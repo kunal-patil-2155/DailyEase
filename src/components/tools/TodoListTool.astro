@@ -1,0 +1,105 @@
+---
+/**
+ * Local-First To-Do List (localStorage: de_todo_items)
+ */
+---
+
+<div class="calc-layout" id="todo-tool">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="todo-input">New Task</label>
+      <div class="input-wrap">
+        <input id="todo-input" type="text" class="field-input" placeholder="e.g. Pay electricity bill" />
+      </div>
+      <p id="todo-err" class="field-error" role="alert" hidden></p>
+    </div>
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Add Task</button>
+      <button type="button" id="todo-clear-done" class="btn btn-secondary">Clear Completed</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="To-Do List">
+    <div id="todo-empty" class="result-empty">No tasks yet. Add a task to get started.</div>
+    <ul id="todo-list" style="list-style:none;padding:0;margin:0;display:grid;gap:8px;"></ul>
+  </section>
+</div>
+
+<script>
+  import { safeGet, safeSet } from '../../lib/utils/storage.js';
+
+  const root = document.getElementById('todo-tool');
+  if (root) {
+    const form = root.querySelector('form');
+    const input = document.getElementById('todo-input');
+    const listEl = document.getElementById('todo-list');
+    const emptyEl = document.getElementById('todo-empty');
+    const errEl = document.getElementById('todo-err');
+    let items = safeGet('todo_items', []);
+    if (!Array.isArray(items)) items = [];
+
+    const saveAndRender = () => {
+      safeSet('todo_items', items);
+      listEl.replaceChildren();
+      emptyEl.hidden = items.length > 0;
+      items.forEach((item, idx) => {
+        const li = document.createElement('li');
+        li.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid var(--color-border);border-radius:var(--radius-md);';
+        const label = document.createElement('label');
+        label.style.cssText = 'display:flex;align-items:center;gap:8px;cursor:pointer;flex:1;';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = Boolean(item.done);
+        cb.addEventListener('change', () => {
+          items[idx].done = cb.checked;
+          saveAndRender();
+        });
+        const span = document.createElement('span');
+        span.textContent = item.text;
+        if (item.done) span.style.textDecoration = 'line-through';
+        label.appendChild(cb);
+        label.appendChild(span);
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn btn-ghost';
+        del.textContent = 'Delete';
+        del.setAttribute('aria-label', `Delete ${item.text}`);
+        del.addEventListener('click', () => {
+          items.splice(idx, 1);
+          saveAndRender();
+        });
+
+        li.appendChild(label);
+        li.appendChild(del);
+        listEl.appendChild(li);
+      });
+    };
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) {
+        errEl.textContent = 'Please enter a task.';
+        errEl.hidden = false;
+        input.focus();
+        return;
+      }
+      errEl.hidden = true;
+      items.unshift({ text, done: false });
+      input.value = '';
+      saveAndRender();
+    });
+
+    input.addEventListener('input', () => {
+      if (!errEl.hidden && input.value.trim()) errEl.hidden = true;
+    });
+
+    document.getElementById('todo-clear-done').addEventListener('click', () => {
+      items = items.filter((i) => !i.done);
+      saveAndRender();
+    });
+
+    saveAndRender();
+  }
+</script>

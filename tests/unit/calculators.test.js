@@ -71,6 +71,15 @@ test('GST: 0% rate and invalid input', () => {
   assert.equal(calculateGst({ amount: -10, gstRate: 18 }).ok, false);
 });
 
+test('Stage 1: GST odd-paisa reconciliation (₹1.03 at 18%)', () => {
+  const res = calculateGst({ amount: 1.03, gstRate: 18, mode: 'exclusive', supplyType: 'intra' });
+  assert.equal(res.ok, true);
+  assert.equal(res.data.gstAmount, 0.19);
+  assert.equal(res.data.cgst, 0.1);
+  assert.equal(res.data.sgst, 0.09);
+  assertClose(res.data.cgst + res.data.sgst, res.data.gstAmount, 1e-9);
+});
+
 // 3. Percentage Calculator
 test('Percentage: all 3 modes and division by zero', () => {
   assert.equal(calculatePercentage({ mode: 'of', x: 15, y: 200 }).data.result, 30);

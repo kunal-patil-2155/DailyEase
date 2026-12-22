@@ -1,0 +1,88 @@
+---
+import GuideLayout from '../../layouts/GuideLayout.astro';
+
+export function getStaticPaths() {
+  return [
+    {
+      params: { slug: 'how-emi-works-in-india' },
+      props: {
+        title: 'How Loan EMI & Prepayments Work in India',
+        description: 'Understand reducing-balance EMI math, principal vs interest share, and how lump-sum part-payments save interest.',
+        sections: [
+          {
+            heading: 'What Is Reducing-Balance EMI?',
+            body: 'Most Indian home, car, and personal loans use reducing-balance monthly compounding. Each month, interest is charged only on the remaining principal balance, and the rest of your fixed EMI reduces the principal.',
+          },
+          {
+            heading: 'Why Early Prepayments Save So Much',
+            body: 'Because interest is highest in the early years when the principal is largest, making a lump-sum part-payment in year 1 or 2 directly cuts the principal base and can shave years off your loan tenure.',
+          },
+        ],
+        links: [
+          { label: 'Try the EMI Calculator with Prepayment Simulator', href: '/tools/emi-calculator/' },
+          { label: 'Compare with SIP Returns', href: '/tools/sip-calculator/' },
+        ],
+      },
+    },
+    {
+      params: { slug: 'understanding-gst-in-india' },
+      props: {
+        title: 'Understanding GST: Exclusive, Inclusive, CGST, SGST & IGST',
+        description: 'Learn how to add or extract GST accurately and when intra-state vs inter-state tax splits apply.',
+        sections: [
+          {
+            heading: 'Exclusive vs Inclusive GST',
+            body: 'Adding 18% GST to ₹1,000 gives ₹1,180. Extracting 18% GST from ₹1,180 requires dividing by 1.18 (giving ₹1,000 net + ₹180 GST), not subtracting 18% of ₹1,180.',
+          },
+          {
+            heading: 'CGST + SGST vs IGST',
+            body: 'Intra-state transactions split GST equally into Central GST (CGST) and State GST (SGST). Inter-state transactions apply Integrated GST (IGST) equal to the full GST amount.',
+          },
+        ],
+        links: [
+          { label: 'Open the GST Calculator', href: '/tools/gst-calculator/' },
+          { label: 'Calculate Discounts Before GST', href: '/tools/discount-calculator/' },
+        ],
+      },
+    },
+    {
+      params: { slug: 'college-attendance-and-cgpa-guide' },
+      props: {
+        title: 'College Attendance & Credit-Weighted CGPA Explained',
+        description: 'How to plan around institutional attendance thresholds and calculate credit-weighted CGPA.',
+        sections: [
+          {
+            heading: 'Planning Around Attendance Thresholds',
+            body: 'Many Indian colleges reference a 75% attendance guideline, though exact rules vary by university and department. Tracking classes attended vs total conducted lets you see how many consecutive classes are needed—or how many you can safely miss.',
+          },
+          {
+            heading: 'Why Credits Matter in CGPA',
+            body: 'A 4-credit core course carries twice the weight of a 2-credit lab. Credit-weighted CGPA multiplies each grade point by its credits before dividing by total credits.',
+          },
+        ],
+        links: [
+          { label: 'Open the Attendance Calculator', href: '/tools/attendance-calculator/' },
+          { label: 'Open the CGPA Calculator', href: '/tools/cgpa-calculator/' },
+        ],
+      },
+    },
+  ];
+}
+
+const { title, description, sections, links } = Astro.props;
+---
+
+<GuideLayout title={`${title} — DailyEase`} description={description}>
+  {sections.map((s) => (
+    <>
+      <h2>{s.heading}</h2>
+      <p>{s.body}</p>
+    </>
+  ))}
+  <h2>Related Tools</h2>
+  <ul>
+    {links.map((l) => (
+      <li><a href={l.href}>{l.label}</a></li>
+    ))}
+  </ul>
+</GuideLayout>

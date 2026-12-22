@@ -32,22 +32,25 @@ export function calculateGst({ amount, gstRate, mode = 'exclusive', supplyType =
     return makeError('UNSUPPORTED_OPERATION', 'supplyType', 'Supply type must be intra or inter.');
   }
 
+  const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+
   let netAmount;
   let gstAmount;
   let totalAmount;
 
   if (mode === 'exclusive') {
     netAmount = amt.value;
-    gstAmount = amt.value * (rate.value / 100);
-    totalAmount = netAmount + gstAmount;
+    gstAmount = round2(amt.value * (rate.value / 100));
+    totalAmount = round2(netAmount + gstAmount);
   } else {
     totalAmount = amt.value;
-    netAmount = amt.value / (1 + rate.value / 100);
-    gstAmount = totalAmount - netAmount;
+    const rawNet = amt.value / (1 + rate.value / 100);
+    gstAmount = round2(totalAmount - rawNet);
+    netAmount = round2(totalAmount - gstAmount);
   }
 
-  const cgst = supplyType === 'intra' ? gstAmount / 2 : 0;
-  const sgst = supplyType === 'intra' ? gstAmount / 2 : 0;
+  const cgst = supplyType === 'intra' ? round2(gstAmount / 2) : 0;
+  const sgst = supplyType === 'intra' ? round2(gstAmount - cgst) : 0;
   const igst = supplyType === 'inter' ? gstAmount : 0;
 
   return makeSuccess(

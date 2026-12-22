@@ -166,6 +166,14 @@
         if (rowsContainer.children.length > 1) {
           row.remove();
           renumberRows();
+          const hasAny = Array.from(rowsContainer.querySelectorAll('.cgpa-row')).some(
+            (r) => r.querySelector('.cgpa-gp').value.trim() !== '' && r.querySelector('.cgpa-cr').value.trim() !== ''
+          );
+          if (hasAny) run();
+          else {
+            emptyEl.hidden = false;
+            resultsEl.hidden = true;
+          }
         }
       });
 

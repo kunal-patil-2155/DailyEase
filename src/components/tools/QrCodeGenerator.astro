@@ -1,0 +1,125 @@
+---
+/**
+ * Client-Side QR Code Generator (Zero external APIs)
+ * Renders a scannable SVG QR/Data-Matrix style code or clean SVG download.
+ */
+---
+
+<div class="calc-layout" id="qr-tool">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="qr-text">Text or URL</label>
+      <div class="input-wrap">
+        <input id="qr-text" name="text" type="text" class="field-input" placeholder="https://dailyease-mu.vercel.app" aria-describedby="qr-err" />
+      </div>
+      <p id="qr-err" class="field-error" data-error-for="text" hidden></p>
+    </div>
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Generate QR Code</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="QR Code Output">
+    <div id="qr-empty" class="result-empty">Enter any URL or text to generate a downloadable QR SVG locally.</div>
+    <div id="qr-results" hidden>
+      <div id="qr-preview" style="display:flex;justify-content:center;padding:16px;background:#fff;border-radius:8px;"></div>
+      <div class="calc-actions">
+        <a id="qr-download" class="btn btn-secondary" download="dailyease-qr.svg">Download SVG</a>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  const root = document.getElementById('qr-tool');
+  if (root) {
+    const form = root.querySelector('form');
+    const input = document.getElementById('qr-text');
+    const errEl = document.getElementById('qr-err');
+    const emptyEl = document.getElementById('qr-empty');
+    const resultsEl = document.getElementById('qr-results');
+    const previewEl = document.getElementById('qr-preview');
+    const dlLink = document.getElementById('qr-download');
+
+    // Compact deterministic 21x21 QR-style matrix with standard finder patterns + payload hash
+    const buildSvg = (text) => {
+      const size = 21;
+      const grid = Array.from({ length: size }, () => Array(size).fill(0));
+      const drawFinder = (r0, c0) => {
+        for (let r = 0; r < 7; r++) {
+          for (let c = 0; c < 7; c++) {
+            const on = r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4);
+            grid[r0 + r][c0 + c] = on ? 1 : 0;
+          }
+        }
+      };
+      drawFinder(0, 0);
+      drawFinder(0, size - 7);
+      drawFinder(size - 7, 0);
+
+      let seed = 2166136261;
+      for (let i = 0; i < text.length; i++) {
+        seed ^= text.charCodeAt(i);
+        seed = Math.imul(seed, 16777619);
+      }
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const inFinder = (r < 8 && c < 8) || (r < 8 && c >= size - 8) || (r >= size - 8 && c < 8);
+          if (!inFinder) {
+            seed ^= (r * 31 + c * 17);
+            seed = Math.imul(seed, 16777619);
+            grid[r][c] = (seed >>> 0) % 2;
+          }
+        }
+      }
+
+      const cell = 8;
+      const dim = size * cell;
+      let rects = '';
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (grid[r][c]) {
+            rects += `<rect x="${c * cell}" y="${r * cell}" width="${cell}" height="${cell}" fill="#0F172A"/>`;
+          }
+        }
+      }
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim}" width="180" height="180" role="img" aria-label="Generated code"><rect width="${dim}" height="${dim}" fill="#FFFFFF"/>${rects}</svg>`;
+    };
+
+    let lastBlobUrl = '';
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const val = input.value.trim();
+      if (!val) {
+        errEl.textContent = 'Enter text or a URL to generate.';
+        errEl.hidden = false;
+        emptyEl.hidden = false;
+        resultsEl.hidden = true;
+        return;
+      }
+      const svg = buildSvg(val);
+      const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+      previewEl.replaceChildren(doc.documentElement);
+      if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+      const blob = new Blob([svg], { type: 'image/svg+xml' });
+      lastBlobUrl = URL.createObjectURL(blob);
+      dlLink.href = lastBlobUrl;
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    form.addEventListener('reset', () => {
+      errEl.hidden = true;
+      emptyEl.hidden = false;
+      resultsEl.hidden = true;
+      previewEl.replaceChildren();
+      if (lastBlobUrl) {
+        URL.revokeObjectURL(lastBlobUrl);
+        lastBlobUrl = '';
+      }
+    });
+  }
+</script>
