@@ -90,6 +90,8 @@
 
       <div class="calc-actions">
         <button type="button" id="gst-copy" class="btn btn-secondary">Copy Result</button>
+        <button type="button" id="gst-share" class="btn btn-secondary">Share Link</button>
+        <button type="button" id="gst-print" class="btn btn-ghost">Print</button>
       </div>
     </div>
   </section>
@@ -98,7 +100,17 @@
 <script>
   import { calculateGst } from '../../lib/calculators/gst.js';
   import { formatINR } from '../../lib/utils/format.js';
-  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+  import {
+    clearErrors,
+    showFieldError,
+    bindCopyButton,
+    bindShareButton,
+    bindPrintButton,
+    buildQueryString,
+    readQueryParams,
+    bindLiveRecalc,
+  } from '../../lib/utils/dom.js';
+  import { addHistoryEntry } from '../../lib/utils/history.js';
 
   const root = document.getElementById('gst-calc');
   if (root) {
@@ -109,7 +121,10 @@
     const emptyEl = document.getElementById('gst-empty');
     const resultsEl = document.getElementById('gst-results');
     const copyBtn = document.getElementById('gst-copy');
+    const shareBtn = document.getElementById('gst-share');
+    const printBtn = document.getElementById('gst-print');
     let lastSummary = '';
+    let lastQuery = '';
 
     root.querySelectorAll('[data-gst-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -132,8 +147,14 @@
       });
     });
 
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
+    rateInput.addEventListener('input', () => {
+      const val = rateInput.value.trim();
+      root.querySelectorAll('[data-gst-preset]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.gstPreset === val));
+      });
+    });
+
+    const run = () => {
       clearErrors(root);
       const data = new FormData(form);
       const res = calculateGst({
@@ -164,9 +185,47 @@
       document.getElementById('gst-row-igst').hidden = isIntra;
 
       lastSummary = `Net: ${formatINR(d.netAmount)} | GST (${d.gstRate}%): ${formatINR(d.gstAmount)} | Final: ${formatINR(d.totalAmount)}`;
+      lastQuery = buildQueryString({
+        a: data.get('amount'),
+        r: data.get('gstRate'),
+        m: d.mode,
+        s: d.supplyType,
+      });
+      addHistoryEntry({
+        toolId: 'gst-calculator',
+        toolName: 'GST Calculator',
+        inputSummary: `${formatINR(Number(data.get('amount')))}, ${d.gstRate}% (${d.mode})`,
+        resultSummary: `Final ${formatINR(d.totalAmount)}`,
+        urlQuery: lastQuery,
+      });
       emptyEl.hidden = true;
       resultsEl.hidden = false;
+    };
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      run();
     });
+
+    bindLiveRecalc(form, () => {
+      const fd = new FormData(form);
+      if (fd.get('amount') && fd.get('gstRate') !== '') run();
+    });
+
+    const qp = readQueryParams(['a', 'r', 'm', 's']);
+    if (qp.a && qp.r !== undefined) {
+      form.querySelector('[name="amount"]').value = qp.a;
+      rateInput.value = qp.r;
+      if (qp.m === 'exclusive' || qp.m === 'inclusive') {
+        modeInput.value = qp.m;
+        root.querySelectorAll('[data-gst-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.gstMode === qp.m)));
+      }
+      if (qp.s === 'intra' || qp.s === 'inter') {
+        supplyInput.value = qp.s;
+        root.querySelectorAll('[data-supply]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.supply === qp.s)));
+      }
+      run();
+    }
 
     form.addEventListener('reset', () => {
       clearErrors(root);
@@ -178,8 +237,11 @@
       emptyEl.hidden = false;
       resultsEl.hidden = true;
       lastSummary = '';
+      lastQuery = '';
     });
 
     bindCopyButton(copyBtn, () => lastSummary);
+    bindShareButton(shareBtn, () => lastQuery);
+    bindPrintButton(printBtn);
   }
 </script>

@@ -1,11 +1,20 @@
 ---
 /**
- * Fuel Cost Calculator UI Component
+ * Fuel & EV Cost Calculator UI Component
  */
 ---
 
 <div class="calc-layout" id="fuel-calc">
   <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <span class="field-label">Vehicle Type</span>
+      <div class="segmented-control" role="group" aria-label="Vehicle Type">
+        <button type="button" class="segmented-btn" data-vehicle-mode="fuel" aria-pressed="true">Petrol / Diesel</button>
+        <button type="button" class="segmented-btn" data-vehicle-mode="ev" aria-pressed="false">Electric Vehicle (EV)</button>
+      </div>
+      <input type="hidden" name="vehicleMode" value="fuel" />
+    </div>
+
     <div class="field-group">
       <label class="field-label" for="fuel-dist">One-Way Distance</label>
       <div class="input-wrap">
@@ -15,7 +24,7 @@
       <p id="fuel-dist-err" class="field-error" data-error-for="distanceKm" hidden></p>
     </div>
 
-    <div class="calc-row-inline">
+    <div id="fuel-ice-fields" class="calc-row-inline">
       <div class="field-group">
         <label class="field-label" for="fuel-mileage">Vehicle Mileage</label>
         <div class="input-wrap">
@@ -32,6 +41,26 @@
           <input id="fuel-price" name="fuelPricePerLitre" type="number" inputmode="decimal" min="0.1" step="any" class="field-input" placeholder="e.g. 100" aria-describedby="fuel-price-err" />
         </div>
         <p id="fuel-price-err" class="field-error" data-error-for="fuelPricePerLitre" hidden></p>
+      </div>
+    </div>
+
+    <div id="fuel-ev-fields" class="calc-row-inline" hidden>
+      <div class="field-group">
+        <label class="field-label" for="ev-cons">Energy Consumption</label>
+        <div class="input-wrap">
+          <input id="ev-cons" name="consumptionKwhPer100Km" type="number" inputmode="decimal" min="0.1" step="any" class="field-input" placeholder="e.g. 15" aria-describedby="ev-cons-err" />
+          <span class="input-affix suffix" aria-hidden="true">kWh/100km</span>
+        </div>
+        <p id="ev-cons-err" class="field-error" data-error-for="consumptionKwhPer100Km" hidden></p>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="ev-price">Electricity Price (per kWh)</label>
+        <div class="input-wrap">
+          <span class="input-affix" aria-hidden="true">₹</span>
+          <input id="ev-price" name="electricityPricePerKwh" type="number" inputmode="decimal" min="0.1" step="any" class="field-input" placeholder="e.g. 8" aria-describedby="ev-price-err" />
+        </div>
+        <p id="ev-price-err" class="field-error" data-error-for="electricityPricePerKwh" hidden></p>
       </div>
     </div>
 
@@ -54,19 +83,19 @@
     </div>
 
     <div class="calc-actions">
-      <button type="submit" class="btn btn-primary">Calculate Fuel Cost</button>
+      <button type="submit" class="btn btn-primary">Calculate Cost</button>
       <button type="reset" class="btn btn-secondary">Reset</button>
     </div>
   </form>
 
-  <section class="card result-panel" aria-live="polite" aria-label="Fuel Cost Calculation Results">
+  <section class="card result-panel" aria-live="polite" aria-label="Trip Cost Calculation Results">
     <div id="fuel-empty" class="result-empty">
-      Enter distance, vehicle mileage, and current fuel price to estimate your trip fuel cost.
+      Enter distance, vehicle efficiency, and fuel/electricity price to estimate your trip cost.
     </div>
 
     <div id="fuel-results" hidden>
       <div class="result-primary">
-        <div class="result-primary-label">Estimated Total Fuel Cost</div>
+        <div id="fuel-total-label" class="result-primary-label">Estimated Total Fuel Cost</div>
         <div id="fuel-out-total" class="result-primary-value">₹0</div>
       </div>
 
@@ -76,7 +105,7 @@
           <span id="fuel-out-dist" class="result-row-value">0 km</span>
         </div>
         <div class="result-row">
-          <span class="result-row-label">Fuel Required</span>
+          <span id="fuel-qty-label" class="result-row-label">Fuel Required</span>
           <span id="fuel-out-litres" class="result-row-value">0 L</span>
         </div>
         <div class="result-row">
@@ -91,6 +120,8 @@
 
       <div class="calc-actions">
         <button type="button" id="fuel-copy" class="btn btn-secondary">Copy Result</button>
+        <button type="button" id="fuel-share" class="btn btn-secondary">Share Link</button>
+        <button type="button" id="fuel-print" class="btn btn-ghost">Print</button>
       </div>
     </div>
   </section>
@@ -99,24 +130,54 @@
 <script>
   import { calculateFuelCost } from '../../lib/calculators/fuel-cost.js';
   import { formatINR, formatNumber } from '../../lib/utils/format.js';
-  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+  import {
+    clearErrors,
+    showFieldError,
+    bindCopyButton,
+    bindShareButton,
+    bindPrintButton,
+    buildQueryString,
+    readQueryParams,
+    bindLiveRecalc,
+  } from '../../lib/utils/dom.js';
+  import { addHistoryEntry } from '../../lib/utils/history.js';
 
   const root = document.getElementById('fuel-calc');
   if (root) {
     const form = root.querySelector('form');
+    const modeInput = form.querySelector('input[name="vehicleMode"]');
+    const iceFields = document.getElementById('fuel-ice-fields');
+    const evFields = document.getElementById('fuel-ev-fields');
     const emptyEl = document.getElementById('fuel-empty');
     const resultsEl = document.getElementById('fuel-results');
     const copyBtn = document.getElementById('fuel-copy');
+    const shareBtn = document.getElementById('fuel-share');
+    const printBtn = document.getElementById('fuel-print');
     let lastSummary = '';
+    let lastQuery = '';
 
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
+    const setVehicleMode = (mode) => {
+      modeInput.value = mode;
+      root.querySelectorAll('[data-vehicle-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.vehicleMode === mode)));
+      iceFields.hidden = mode !== 'fuel';
+      evFields.hidden = mode !== 'ev';
+      clearErrors(root);
+    };
+
+    root.querySelectorAll('[data-vehicle-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => setVehicleMode(btn.dataset.vehicleMode));
+    });
+
+    const run = () => {
       clearErrors(root);
       const data = new FormData(form);
       const res = calculateFuelCost({
+        vehicleMode: data.get('vehicleMode'),
         distanceKm: data.get('distanceKm'),
         mileageKmPerLitre: data.get('mileageKmPerLitre'),
         fuelPricePerLitre: data.get('fuelPricePerLitre'),
+        consumptionKwhPer100Km: data.get('consumptionKwhPer100Km'),
+        electricityPricePerKwh: data.get('electricityPricePerKwh'),
         passengers: data.get('passengers'),
         isReturnTrip: data.get('isReturnTrip') === 'true',
       });
@@ -131,22 +192,77 @@
       const d = res.data;
       document.getElementById('fuel-out-total').textContent = formatINR(d.totalCost);
       document.getElementById('fuel-out-dist').textContent = `${formatNumber(d.effectiveDistanceKm)} km`;
-      document.getElementById('fuel-out-litres').textContent = `${formatNumber(d.fuelRequiredLitres)} L`;
       document.getElementById('fuel-out-pax').textContent = formatINR(d.costPerPerson);
       document.getElementById('fuel-out-km').textContent = `${formatINR(d.costPerKm)} / km`;
 
-      lastSummary = `Trip Fuel: ${formatNumber(d.fuelRequiredLitres)} L | Total Cost: ${formatINR(d.totalCost)} | Per Person: ${formatINR(d.costPerPerson)}`;
+      if (d.vehicleMode === 'ev') {
+        document.getElementById('fuel-total-label').textContent = 'Estimated Charging Cost';
+        document.getElementById('fuel-qty-label').textContent = 'Energy Required';
+        document.getElementById('fuel-out-litres').textContent = `${formatNumber(d.energyRequiredKwh)} kWh`;
+        lastSummary = `EV Trip Energy: ${formatNumber(d.energyRequiredKwh)} kWh | Total Cost: ${formatINR(d.totalCost)} | Per Person: ${formatINR(d.costPerPerson)}`;
+      } else {
+        document.getElementById('fuel-total-label').textContent = 'Estimated Total Fuel Cost';
+        document.getElementById('fuel-qty-label').textContent = 'Fuel Required';
+        document.getElementById('fuel-out-litres').textContent = `${formatNumber(d.fuelRequiredLitres)} L`;
+        lastSummary = `Trip Fuel: ${formatNumber(d.fuelRequiredLitres)} L | Total Cost: ${formatINR(d.totalCost)} | Per Person: ${formatINR(d.costPerPerson)}`;
+      }
+
+      lastQuery = buildQueryString({
+        vm: d.vehicleMode,
+        d: data.get('distanceKm'),
+        m: d.vehicleMode === 'fuel' ? data.get('mileageKmPerLitre') : '',
+        fp: d.vehicleMode === 'fuel' ? data.get('fuelPricePerLitre') : '',
+        ec: d.vehicleMode === 'ev' ? data.get('consumptionKwhPer100Km') : '',
+        ep: d.vehicleMode === 'ev' ? data.get('electricityPricePerKwh') : '',
+        px: d.passengers,
+        rt: d.isReturnTrip ? 'true' : 'false',
+      });
+      addHistoryEntry({
+        toolId: 'fuel-cost-calculator',
+        toolName: 'Fuel Cost Calculator',
+        inputSummary: `${formatNumber(d.effectiveDistanceKm)} km (${d.vehicleMode.toUpperCase()})`,
+        resultSummary: formatINR(d.totalCost),
+        urlQuery: lastQuery,
+      });
       emptyEl.hidden = true;
       resultsEl.hidden = false;
+    };
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      run();
     });
 
+    bindLiveRecalc(form, () => {
+      const fd = new FormData(form);
+      if (!fd.get('distanceKm')) return;
+      if (fd.get('vehicleMode') === 'ev' && fd.get('consumptionKwhPer100Km') && fd.get('electricityPricePerKwh')) run();
+      else if (fd.get('vehicleMode') === 'fuel' && fd.get('mileageKmPerLitre') && fd.get('fuelPricePerLitre')) run();
+    });
+
+    const qp = readQueryParams(['vm', 'd', 'm', 'fp', 'ec', 'ep', 'px', 'rt']);
+    if (qp.d) {
+      if (qp.vm === 'ev' || qp.vm === 'fuel') setVehicleMode(qp.vm);
+      form.querySelector('[name="distanceKm"]').value = qp.d;
+      if (qp.m) form.querySelector('[name="mileageKmPerLitre"]').value = qp.m;
+      if (qp.fp) form.querySelector('[name="fuelPricePerLitre"]').value = qp.fp;
+      if (qp.ec) form.querySelector('[name="consumptionKwhPer100Km"]').value = qp.ec;
+      if (qp.ep) form.querySelector('[name="electricityPricePerKwh"]').value = qp.ep;
+      if (qp.px) form.querySelector('[name="passengers"]').value = qp.px;
+      if (qp.rt === 'true' || qp.rt === 'false') form.querySelector('[name="isReturnTrip"]').value = qp.rt;
+      run();
+    }
+
     form.addEventListener('reset', () => {
-      clearErrors(root);
+      setVehicleMode('fuel');
       emptyEl.hidden = false;
       resultsEl.hidden = true;
       lastSummary = '';
+      lastQuery = '';
     });
 
     bindCopyButton(copyBtn, () => lastSummary);
+    bindShareButton(shareBtn, () => lastQuery);
+    bindPrintButton(printBtn);
   }
 </script>

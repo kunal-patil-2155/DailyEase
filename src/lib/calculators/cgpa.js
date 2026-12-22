@@ -68,7 +68,7 @@ export function calculateCgpa({ subjects, maxScale = 10, conversionFactor }) {
     if (cf.value <= 0 || cf.value > 100) {
       return makeError('OUT_OF_RANGE', 'conversionFactor', 'Conversion multiplier must be between 0 and 100.');
     }
-    estimatedPercent = Math.min(100, cgpa * cf.value);
+    estimatedPercent = cgpa * cf.value;
   }
 
   return makeSuccess(
@@ -79,6 +79,7 @@ export function calculateCgpa({ subjects, maxScale = 10, conversionFactor }) {
       subjectCount: subjects.length,
       maxScale: scale.value,
       estimatedPercent,
+      percentExceeds100: estimatedPercent !== null && estimatedPercent > 100,
     },
     {
       formula: 'CGPA = Sum(Grade Point × Credit) / Sum(Credits)',

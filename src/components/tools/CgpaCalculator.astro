@@ -69,6 +69,8 @@
 
       <div class="calc-actions">
         <button type="button" id="cgpa-copy" class="btn btn-secondary">Copy Result</button>
+        <button type="button" id="cgpa-share" class="btn btn-secondary">Share Link</button>
+        <button type="button" id="cgpa-print" class="btn btn-ghost">Print</button>
       </div>
     </div>
   </section>
@@ -102,7 +104,16 @@
 <script>
   import { calculateCgpa } from '../../lib/calculators/cgpa.js';
   import { formatNumber, formatPercent } from '../../lib/utils/format.js';
-  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+  import {
+    clearErrors,
+    showFieldError,
+    bindCopyButton,
+    bindShareButton,
+    bindPrintButton,
+    buildQueryString,
+    readQueryParams,
+  } from '../../lib/utils/dom.js';
+  import { addHistoryEntry } from '../../lib/utils/history.js';
 
   const root = document.getElementById('cgpa-calc');
   if (root) {
@@ -112,8 +123,11 @@
     const emptyEl = document.getElementById('cgpa-empty');
     const resultsEl = document.getElementById('cgpa-results');
     const copyBtn = document.getElementById('cgpa-copy');
+    const shareBtn = document.getElementById('cgpa-share');
+    const printBtn = document.getElementById('cgpa-print');
     const globalErrEl = document.getElementById('cgpa-rows-err');
     let lastSummary = '';
+    let lastQuery = '';
 
     const createRow = (index) => {
       const row = document.createElement('div');
@@ -151,6 +165,7 @@
       rmBtn.addEventListener('click', () => {
         if (rowsContainer.children.length > 1) {
           row.remove();
+          renumberRows();
         }
       });
 
@@ -158,6 +173,24 @@
       row.appendChild(crWrap);
       row.appendChild(rmBtn);
       return row;
+    };
+
+    const renumberRows = () => {
+      Array.from(rowsContainer.querySelectorAll('.cgpa-row')).forEach((row, idx) => {
+        const gpInput = row.querySelector('.cgpa-gp');
+        const crInput = row.querySelector('.cgpa-cr');
+        const rmBtn = row.querySelector('.cgpa-remove-btn');
+        if (gpInput) {
+          gpInput.placeholder = `Grade Point (${idx + 1})`;
+          gpInput.setAttribute('aria-label', `Subject ${idx + 1} grade point`);
+        }
+        if (crInput) {
+          crInput.setAttribute('aria-label', `Subject ${idx + 1} credits`);
+        }
+        if (rmBtn) {
+          rmBtn.setAttribute('aria-label', `Remove row ${idx + 1}`);
+        }
+      });
     };
 
     const initRows = () => {
@@ -171,20 +204,28 @@
 
     addBtn.addEventListener('click', () => {
       rowsContainer.appendChild(createRow(rowsContainer.children.length));
+      renumberRows();
     });
 
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
+    const run = () => {
       clearErrors(root);
 
-      const subjects = Array.from(rowsContainer.querySelectorAll('.cgpa-row')).map((row) => ({
-        gradePoint: row.querySelector('.cgpa-gp').value,
-        credit: row.querySelector('.cgpa-cr').value,
-      }));
+      const allRows = Array.from(rowsContainer.querySelectorAll('.cgpa-row'));
+      const nonEmptyRows = [];
+      const rowElementMap = [];
+
+      allRows.forEach((row) => {
+        const gpVal = row.querySelector('.cgpa-gp').value;
+        const crVal = row.querySelector('.cgpa-cr').value;
+        if (gpVal.trim() !== '' || crVal.trim() !== '') {
+          nonEmptyRows.push({ gradePoint: gpVal, credit: crVal });
+          rowElementMap.push(row);
+        }
+      });
 
       const data = new FormData(form);
       const res = calculateCgpa({
-        subjects,
+        subjects: nonEmptyRows,
         maxScale: data.get('maxScale'),
         conversionFactor: data.get('conversionFactor'),
       });
@@ -197,9 +238,9 @@
         } else {
           const match = /^subject-(\d+)-(gradePoint|credit)$/.exec(res.error.field || '');
           if (match) {
-            const rowIndex = Number(match[1]);
+            const mappedIdx = Number(match[1]);
             const selector = match[2] === 'gradePoint' ? '.cgpa-gp' : '.cgpa-cr';
-            const targetRow = rowsContainer.querySelectorAll('.cgpa-row')[rowIndex];
+            const targetRow = rowElementMap[mappedIdx];
             const targetInput = targetRow?.querySelector(selector);
             if (targetInput) {
               targetInput.setAttribute('aria-invalid', 'true');
@@ -219,16 +260,55 @@
 
       const pctRow = document.getElementById('cgpa-pct-row');
       if (d.estimatedPercent !== null) {
-        document.getElementById('cgpa-out-pct').textContent = formatPercent(d.estimatedPercent);
+        const pctEl = document.getElementById('cgpa-out-pct');
+        pctEl.textContent = d.percentExceeds100
+          ? `${formatPercent(d.estimatedPercent)} (Warning: exceeds 100% — check multiplier)`
+          : formatPercent(d.estimatedPercent);
         pctRow.hidden = false;
       } else {
         pctRow.hidden = true;
       }
 
       lastSummary = `CGPA: ${d.cgpa.toFixed(2)}/${d.maxScale} | Total Credits: ${formatNumber(d.totalCredits)}`;
+      lastQuery = buildQueryString({
+        s: d.maxScale,
+        cf: data.get('conversionFactor'),
+        rows: nonEmptyRows.map((r) => `${r.gradePoint}:${r.credit}`).join(','),
+      });
+      addHistoryEntry({
+        toolId: 'cgpa-calculator',
+        toolName: 'CGPA Calculator',
+        inputSummary: `${d.subjectCount} rows, ${formatNumber(d.totalCredits)} cr`,
+        resultSummary: `${d.cgpa.toFixed(2)} / ${d.maxScale}`,
+        urlQuery: lastQuery,
+      });
       emptyEl.hidden = true;
       resultsEl.hidden = false;
+    };
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      run();
     });
+
+    const qp = readQueryParams(['s', 'cf', 'rows']);
+    if (qp.rows) {
+      if (qp.s === '4' || qp.s === '10') form.querySelector('[name="maxScale"]').value = qp.s;
+      if (qp.cf) form.querySelector('[name="conversionFactor"]').value = qp.cf;
+      const pairs = qp.rows.split(',').filter(Boolean).slice(0, 30);
+      if (pairs.length > 0) {
+        rowsContainer.replaceChildren();
+        pairs.forEach((pair, idx) => {
+          const [gp = '', cr = ''] = pair.split(':');
+          const row = createRow(idx);
+          row.querySelector('.cgpa-gp').value = gp;
+          row.querySelector('.cgpa-cr').value = cr;
+          rowsContainer.appendChild(row);
+        });
+        renumberRows();
+        run();
+      }
+    }
 
     form.addEventListener('reset', () => {
       clearErrors(root);
@@ -236,8 +316,11 @@
       emptyEl.hidden = false;
       resultsEl.hidden = true;
       lastSummary = '';
+      lastQuery = '';
     });
 
     bindCopyButton(copyBtn, () => lastSummary);
+    bindShareButton(shareBtn, () => lastQuery);
+    bindPrintButton(printBtn);
   }
 </script>

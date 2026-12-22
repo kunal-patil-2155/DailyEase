@@ -66,6 +66,44 @@ export const UNIT_CATEGORIES = {
       mph: { label: 'Miles / hour (mph)', factor: 0.44704 },
     },
   },
+  data: {
+    label: 'Data Storage',
+    units: {
+      bit: { label: 'Bit (b)', factor: 0.125 },
+      byte: { label: 'Byte (B)', factor: 1 },
+      KB: { label: 'Kilobyte (KB, 1000 B)', factor: 1e3 },
+      MB: { label: 'Megabyte (MB, 1000² B)', factor: 1e6 },
+      GB: { label: 'Gigabyte (GB, 1000³ B)', factor: 1e9 },
+      TB: { label: 'Terabyte (TB, 1000⁴ B)', factor: 1e12 },
+      KiB: { label: 'Kibibyte (KiB, 1024 B)', factor: 1024 },
+      MiB: { label: 'Mebibyte (MiB, 1024² B)', factor: 1024 ** 2 },
+      GiB: { label: 'Gibibyte (GiB, 1024³ B)', factor: 1024 ** 3 },
+      TiB: { label: 'Tebibyte (TiB, 1024⁴ B)', factor: 1024 ** 4 },
+    },
+  },
+  time: {
+    label: 'Time',
+    units: {
+      ms: { label: 'Millisecond (ms)', factor: 0.001 },
+      s: { label: 'Second (s)', factor: 1 },
+      min: { label: 'Minute (min)', factor: 60 },
+      h: { label: 'Hour (h)', factor: 3600 },
+      day: { label: 'Day (24 h)', factor: 86400 },
+      week: { label: 'Week (7 days)', factor: 604800 },
+    },
+  },
+  land: {
+    label: 'Indian Land Units',
+    units: {
+      sq_m: { label: 'Square Metre (m²)', factor: 1 },
+      sq_ft: { label: 'Square Foot (sq ft)', factor: 0.09290304 },
+      cent: { label: 'Cent (1/100 Acre)', factor: 40.468564224 },
+      guntha: { label: 'Guntha / Gunta (1/40 Acre)', factor: 101.17141056 },
+      acre: { label: 'Acre', factor: 4046.8564224 },
+      hectare: { label: 'Hectare', factor: 10000 },
+      bigha: { label: 'Bigha (Standard 5/8 Acre approx.)', factor: 2529.285264 },
+    },
+  },
 };
 
 function convertTemperature(value, fromUnit, toUnit) {
@@ -108,10 +146,21 @@ export function convertUnit({ category, fromUnit, toUnit, value }) {
   }
 
   if (category === 'temperature') {
-    if (fromUnit === 'K' && val.value < 0) {
-      return makeError('OUT_OF_RANGE', 'value', 'Kelvin temperature cannot be below 0 K.');
+    if (
+      (fromUnit === 'C' && val.value < -273.15) ||
+      (fromUnit === 'F' && val.value < -459.67) ||
+      (fromUnit === 'K' && val.value < 0)
+    ) {
+      return makeError(
+        'OUT_OF_RANGE',
+        'value',
+        'Temperature cannot be below absolute zero (-273.15 °C, -459.67 °F, or 0 K).'
+      );
     }
     const result = convertTemperature(val.value, fromUnit, toUnit);
+    if (!Number.isFinite(result)) {
+      return makeError('OUT_OF_RANGE', 'value', 'Result exceeds supported numeric limits.');
+    }
     return makeSuccess(
       { category, fromUnit, toUnit, inputValue: val.value, result },
       { formula: 'Offset temperature conversion via Celsius', assumptions: 'Standard SI/Fahrenheit scales.' }
@@ -120,6 +169,9 @@ export function convertUnit({ category, fromUnit, toUnit, value }) {
 
   const baseValue = val.value * catConfig.units[fromUnit].factor;
   const result = baseValue / catConfig.units[toUnit].factor;
+  if (!Number.isFinite(result)) {
+    return makeError('OUT_OF_RANGE', 'value', 'Result exceeds supported numeric limits.');
+  }
 
   return makeSuccess(
     { category, fromUnit, toUnit, inputValue: val.value, result },

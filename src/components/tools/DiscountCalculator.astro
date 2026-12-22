@@ -1,6 +1,6 @@
 ---
 /**
- * Discount Calculator UI Component
+ * Discount Calculator UI Component (Percent, Reverse, Flat ₹, Stacked % + %, Optional GST)
  */
 ---
 
@@ -9,7 +9,9 @@
     <div class="field-group">
       <span class="field-label">Calculation Mode</span>
       <div class="segmented-control" role="group" aria-label="Discount Mode">
-        <button type="button" class="segmented-btn" data-disc-mode="byPercent" aria-pressed="true">Find Final Price</button>
+        <button type="button" class="segmented-btn" data-disc-mode="byPercent" aria-pressed="true">% Off</button>
+        <button type="button" class="segmented-btn" data-disc-mode="flat" aria-pressed="false">Flat ₹ Off</button>
+        <button type="button" class="segmented-btn" data-disc-mode="stacked" aria-pressed="false">Stacked (% + %)</button>
         <button type="button" class="segmented-btn" data-disc-mode="byFinalPrice" aria-pressed="false">Find Discount %</button>
       </div>
       <input type="hidden" name="mode" value="byPercent" />
@@ -33,6 +35,25 @@
       <p id="disc-pct-err" class="field-error" data-error-for="discountPercent" hidden></p>
     </div>
 
+    <div class="field-group" id="disc-pct2-group" hidden>
+      <label class="field-label" for="disc-pct2">Second Sequential Discount (%)</label>
+      <div class="input-wrap">
+        <input id="disc-pct2" name="secondDiscountPercent" type="number" inputmode="decimal" min="0" max="100" step="any" class="field-input" placeholder="e.g. 10" aria-describedby="disc-pct2-err" />
+        <span class="input-affix suffix" aria-hidden="true">%</span>
+      </div>
+      <p class="field-hint">Applied to the already-discounted price, not added to the first %.</p>
+      <p id="disc-pct2-err" class="field-error" data-error-for="secondDiscountPercent" hidden></p>
+    </div>
+
+    <div class="field-group" id="disc-flat-group" hidden>
+      <label class="field-label" for="disc-flat">Flat Discount Amount</label>
+      <div class="input-wrap">
+        <span class="input-affix" aria-hidden="true">₹</span>
+        <input id="disc-flat" name="flatDiscount" type="number" inputmode="decimal" min="0" step="any" class="field-input" placeholder="e.g. 500" aria-describedby="disc-flat-err" />
+      </div>
+      <p id="disc-flat-err" class="field-error" data-error-for="flatDiscount" hidden></p>
+    </div>
+
     <div class="field-group" id="disc-final-group" hidden>
       <label class="field-label" for="disc-final">Final Selling Price</label>
       <div class="input-wrap">
@@ -40,6 +61,15 @@
         <input id="disc-final" name="finalPrice" type="number" inputmode="decimal" min="0" step="any" class="field-input" placeholder="e.g. 1500" aria-describedby="disc-final-err" />
       </div>
       <p id="disc-final-err" class="field-error" data-error-for="finalPrice" hidden></p>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="disc-gst">Optional GST After Discount (%)</label>
+      <div class="input-wrap">
+        <input id="disc-gst" name="gstRate" type="number" inputmode="decimal" min="0" max="100" step="any" value="0" class="field-input" aria-describedby="disc-gst-err" />
+        <span class="input-affix suffix" aria-hidden="true">%</span>
+      </div>
+      <p id="disc-gst-err" class="field-error" data-error-for="gstRate" hidden></p>
     </div>
 
     <div class="calc-actions">
@@ -69,13 +99,23 @@
           <span id="disc-out-save" class="result-row-value">₹0</span>
         </div>
         <div class="result-row">
-          <span class="result-row-label">Discount Percentage</span>
+          <span class="result-row-label">Effective Discount %</span>
           <span id="disc-out-pct" class="result-row-value">0%</span>
+        </div>
+        <div class="result-row" id="disc-gst-row" hidden>
+          <span class="result-row-label">GST Added (<span id="disc-out-gstrate">0</span>%)</span>
+          <span id="disc-out-gst" class="result-row-value">₹0</span>
+        </div>
+        <div class="result-row" id="disc-total-gst-row" hidden>
+          <span class="result-row-label">Final Price (Incl. GST)</span>
+          <span id="disc-out-final-gst" class="result-row-value">₹0</span>
         </div>
       </div>
 
       <div class="calc-actions">
         <button type="button" id="disc-copy" class="btn btn-secondary">Copy Result</button>
+        <button type="button" id="disc-share" class="btn btn-secondary">Share Link</button>
+        <button type="button" id="disc-print" class="btn btn-ghost">Print</button>
       </div>
     </div>
   </section>
@@ -84,23 +124,40 @@
 <script>
   import { calculateDiscount } from '../../lib/calculators/discount.js';
   import { formatINR, formatPercent } from '../../lib/utils/format.js';
-  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+  import {
+    clearErrors,
+    showFieldError,
+    bindCopyButton,
+    bindShareButton,
+    bindPrintButton,
+    buildQueryString,
+    readQueryParams,
+    bindLiveRecalc,
+  } from '../../lib/utils/dom.js';
+  import { addHistoryEntry } from '../../lib/utils/history.js';
 
   const root = document.getElementById('disc-calc');
   if (root) {
     const form = root.querySelector('form');
     const modeInput = form.querySelector('input[name="mode"]');
     const pctGroup = document.getElementById('disc-pct-group');
+    const pct2Group = document.getElementById('disc-pct2-group');
+    const flatGroup = document.getElementById('disc-flat-group');
     const finalGroup = document.getElementById('disc-final-group');
     const emptyEl = document.getElementById('disc-empty');
     const resultsEl = document.getElementById('disc-results');
     const copyBtn = document.getElementById('disc-copy');
+    const shareBtn = document.getElementById('disc-share');
+    const printBtn = document.getElementById('disc-print');
     let lastSummary = '';
+    let lastQuery = '';
 
     const setMode = (mode) => {
       modeInput.value = mode;
       root.querySelectorAll('[data-disc-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.discMode === mode)));
-      pctGroup.hidden = mode !== 'byPercent';
+      pctGroup.hidden = mode !== 'byPercent' && mode !== 'stacked';
+      pct2Group.hidden = mode !== 'stacked';
+      flatGroup.hidden = mode !== 'flat';
       finalGroup.hidden = mode !== 'byFinalPrice';
       clearErrors(root);
     };
@@ -109,15 +166,17 @@
       btn.addEventListener('click', () => setMode(btn.dataset.discMode));
     });
 
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
+    const run = () => {
       clearErrors(root);
       const data = new FormData(form);
       const res = calculateDiscount({
         mode: data.get('mode'),
         originalPrice: data.get('originalPrice'),
         discountPercent: data.get('discountPercent'),
+        secondDiscountPercent: data.get('secondDiscountPercent'),
+        flatDiscount: data.get('flatDiscount'),
         finalPrice: data.get('finalPrice'),
+        gstRate: data.get('gstRate'),
       });
 
       if (!res.ok) {
@@ -128,30 +187,85 @@
       }
 
       const d = res.data;
-      if (d.mode === 'byPercent') {
-        document.getElementById('disc-primary-label').textContent = 'Final Selling Price';
-        document.getElementById('disc-primary-val').textContent = formatINR(d.finalPrice);
-      } else {
+      if (d.mode === 'byFinalPrice') {
         document.getElementById('disc-primary-label').textContent = 'Discount Percentage';
         document.getElementById('disc-primary-val').textContent = formatPercent(d.discountPercent);
+      } else {
+        document.getElementById('disc-primary-label').textContent = 'Final Selling Price';
+        document.getElementById('disc-primary-val').textContent = formatINR(d.finalPrice);
       }
 
       document.getElementById('disc-out-orig').textContent = formatINR(d.originalPrice);
       document.getElementById('disc-out-save').textContent = formatINR(d.discountAmount);
       document.getElementById('disc-out-pct').textContent = formatPercent(d.discountPercent);
 
-      lastSummary = `Original: ${formatINR(d.originalPrice)} | Discount: ${formatPercent(d.discountPercent)} (${formatINR(d.discountAmount)}) | Final: ${formatINR(d.finalPrice)}`;
+      const hasGst = d.gstRate > 0;
+      document.getElementById('disc-gst-row').hidden = !hasGst;
+      document.getElementById('disc-total-gst-row').hidden = !hasGst;
+      if (hasGst) {
+        document.getElementById('disc-out-gstrate').textContent = String(d.gstRate);
+        document.getElementById('disc-out-gst').textContent = formatINR(d.gstAmount);
+        document.getElementById('disc-out-final-gst').textContent = formatINR(d.finalWithGst);
+      }
+
+      lastSummary = `Original: ${formatINR(d.originalPrice)} | Discount: ${formatPercent(d.discountPercent)} (${formatINR(d.discountAmount)}) | Final: ${formatINR(hasGst ? d.finalWithGst : d.finalPrice)}`;
+      lastQuery = buildQueryString({
+        m: d.mode,
+        o: data.get('originalPrice'),
+        p1: data.get('discountPercent'),
+        p2: d.mode === 'stacked' ? data.get('secondDiscountPercent') : '',
+        fl: d.mode === 'flat' ? data.get('flatDiscount') : '',
+        fp: d.mode === 'byFinalPrice' ? data.get('finalPrice') : '',
+        g: data.get('gstRate'),
+      });
+      addHistoryEntry({
+        toolId: 'discount-calculator',
+        toolName: 'Discount Calculator',
+        inputSummary: `${formatINR(d.originalPrice)}, ${formatPercent(d.discountPercent)} off`,
+        resultSummary: formatINR(hasGst ? d.finalWithGst : d.finalPrice),
+        urlQuery: lastQuery,
+      });
       emptyEl.hidden = true;
       resultsEl.hidden = false;
+    };
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      run();
     });
+
+    bindLiveRecalc(form, () => {
+      const fd = new FormData(form);
+      const m = fd.get('mode');
+      if (!fd.get('originalPrice')) return;
+      if (m === 'byPercent' && fd.get('discountPercent') !== '') run();
+      else if (m === 'flat' && fd.get('flatDiscount') !== '') run();
+      else if (m === 'byFinalPrice' && fd.get('finalPrice') !== '') run();
+      else if (m === 'stacked' && fd.get('discountPercent') !== '' && fd.get('secondDiscountPercent') !== '') run();
+    });
+
+    const qp = readQueryParams(['m', 'o', 'p1', 'p2', 'fl', 'fp', 'g']);
+    if (qp.o) {
+      if (qp.m && ['byPercent', 'flat', 'stacked', 'byFinalPrice'].includes(qp.m)) setMode(qp.m);
+      form.querySelector('[name="originalPrice"]').value = qp.o;
+      if (qp.p1 !== undefined) form.querySelector('[name="discountPercent"]').value = qp.p1;
+      if (qp.p2 !== undefined) form.querySelector('[name="secondDiscountPercent"]').value = qp.p2;
+      if (qp.fl !== undefined) form.querySelector('[name="flatDiscount"]').value = qp.fl;
+      if (qp.fp !== undefined) form.querySelector('[name="finalPrice"]').value = qp.fp;
+      if (qp.g !== undefined) form.querySelector('[name="gstRate"]').value = qp.g;
+      run();
+    }
 
     form.addEventListener('reset', () => {
       setMode('byPercent');
       emptyEl.hidden = false;
       resultsEl.hidden = true;
       lastSummary = '';
+      lastQuery = '';
     });
 
     bindCopyButton(copyBtn, () => lastSummary);
+    bindShareButton(shareBtn, () => lastQuery);
+    bindPrintButton(printBtn);
   }
 </script>

@@ -27,7 +27,7 @@
     <div class="field-group">
       <label class="field-label" for="att-target">Target Attendance (%)</label>
       <div class="input-wrap">
-        <input id="att-target" name="targetPercent" type="number" inputmode="decimal" min="1" max="99.9" step="any" value="75" class="field-input" aria-describedby="att-target-hint att-target-err" />
+        <input id="att-target" name="targetPercent" type="number" inputmode="decimal" min="1" max="100" step="any" value="75" class="field-input" aria-describedby="att-target-hint att-target-err" />
         <span class="input-affix suffix" aria-hidden="true">%</span>
       </div>
       <p id="att-target-hint" class="field-hint">Default 75% is editable; check your institution's specific requirement.</p>
@@ -66,6 +66,8 @@
 
       <div class="calc-actions">
         <button type="button" id="att-copy" class="btn btn-secondary">Copy Result</button>
+        <button type="button" id="att-share" class="btn btn-secondary">Share Link</button>
+        <button type="button" id="att-print" class="btn btn-ghost">Print</button>
       </div>
     </div>
   </section>
@@ -74,7 +76,17 @@
 <script>
   import { calculateAttendance } from '../../lib/calculators/attendance.js';
   import { formatPercent } from '../../lib/utils/format.js';
-  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+  import {
+    clearErrors,
+    showFieldError,
+    bindCopyButton,
+    bindShareButton,
+    bindPrintButton,
+    buildQueryString,
+    readQueryParams,
+    bindLiveRecalc,
+  } from '../../lib/utils/dom.js';
+  import { addHistoryEntry } from '../../lib/utils/history.js';
 
   const root = document.getElementById('att-calc');
   if (root) {
@@ -83,10 +95,12 @@
     const resultsEl = document.getElementById('att-results');
     const bannerEl = document.getElementById('att-banner');
     const copyBtn = document.getElementById('att-copy');
+    const shareBtn = document.getElementById('att-share');
+    const printBtn = document.getElementById('att-print');
     let lastSummary = '';
+    let lastQuery = '';
 
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
+    const run = () => {
       clearErrors(root);
       const data = new FormData(form);
       const res = calculateAttendance({
@@ -109,23 +123,58 @@
 
       bannerEl.className = `result-status-banner ${d.status === 'safe' ? 'is-safe' : 'is-shortage'}`;
       if (d.status === 'shortage') {
-        bannerEl.textContent = `Below target: Attend ${d.classesNeeded} consecutive class${d.classesNeeded === 1 ? '' : 'es'} to reach ${formatPercent(d.targetPercent)}.`;
+        if (d.classesNeeded === null) {
+          bannerEl.textContent = 'Target 100% cannot be reached once a class has been missed.';
+        } else {
+          bannerEl.textContent = `Below target: Attend ${d.classesNeeded} consecutive class${d.classesNeeded === 1 ? '' : 'es'} to reach ${formatPercent(d.targetPercent)}.`;
+        }
       } else {
         bannerEl.textContent = `On track: You can miss up to ${d.classesCanMiss} upcoming class${d.classesCanMiss === 1 ? '' : 'es'} and stay at or above ${formatPercent(d.targetPercent)}.`;
       }
 
       lastSummary = `Attendance: ${formatPercent(d.currentPercent)} (${d.attended}/${d.total}) — ${bannerEl.textContent}`;
+      lastQuery = buildQueryString({ a: d.attended, t: d.total, g: d.targetPercent });
+      addHistoryEntry({
+        toolId: 'attendance-calculator',
+        toolName: 'Attendance Calculator',
+        inputSummary: `${d.attended}/${d.total} (target ${d.targetPercent}%)`,
+        resultSummary: formatPercent(d.currentPercent),
+        urlQuery: lastQuery,
+      });
       emptyEl.hidden = true;
       resultsEl.hidden = false;
+    };
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      run();
     });
+
+    bindLiveRecalc(form, () => {
+      const fd = new FormData(form);
+      if (fd.get('attended') !== '' && fd.get('total') !== '' && fd.get('targetPercent') !== '') {
+        run();
+      }
+    });
+
+    const qp = readQueryParams(['a', 't', 'g']);
+    if (qp.a !== undefined && qp.t !== undefined) {
+      form.querySelector('[name="attended"]').value = qp.a;
+      form.querySelector('[name="total"]').value = qp.t;
+      if (qp.g !== undefined) form.querySelector('[name="targetPercent"]').value = qp.g;
+      run();
+    }
 
     form.addEventListener('reset', () => {
       clearErrors(root);
       emptyEl.hidden = false;
       resultsEl.hidden = true;
       lastSummary = '';
+      lastQuery = '';
     });
 
     bindCopyButton(copyBtn, () => lastSummary);
+    bindShareButton(shareBtn, () => lastQuery);
+    bindPrintButton(printBtn);
   }
 </script>

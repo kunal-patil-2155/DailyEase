@@ -60,3 +60,90 @@ export function bindCopyButton(btn, getText) {
     }
   });
 }
+
+/**
+ * Wire up Share Result button to copy a shareable URL with query parameters.
+ * @param {HTMLButtonElement | null} btn
+ * @param {() => string} getQueryString
+ */
+export function bindShareButton(btn, getQueryString) {
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    const query = getQueryString();
+    const url = query
+      ? `${window.location.origin}${window.location.pathname}?${query}`
+      : `${window.location.origin}${window.location.pathname}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      const original = btn.textContent;
+      btn.textContent = 'Link Copied!';
+      setTimeout(() => {
+        btn.textContent = original;
+      }, 1500);
+    } catch {
+      btn.textContent = 'Copy unavailable';
+    }
+  });
+}
+
+/**
+ * Wire up Print Result button.
+ * @param {HTMLButtonElement | null} btn
+ */
+export function bindPrintButton(btn) {
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    window.print();
+  });
+}
+
+/**
+ * Build a URLSearchParams query string from a plain object, omitting empty values.
+ * @param {Record<string, string | number | boolean | null | undefined>} params
+ * @returns {string}
+ */
+export function buildQueryString(params) {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      sp.set(k, String(v));
+    }
+  }
+  return sp.toString();
+}
+
+/**
+ * Read safe query parameters from window.location.search for allowed keys.
+ * @param {string[]} allowedKeys
+ * @returns {Record<string, string>}
+ */
+export function readQueryParams(allowedKeys) {
+  if (typeof window === 'undefined' || !window.location.search) return {};
+  const sp = new URLSearchParams(window.location.search);
+  const out = {};
+  for (const key of allowedKeys) {
+    if (sp.has(key)) {
+      const val = sp.get(key);
+      if (val !== null && val.length <= 200) {
+        out[key] = val;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Debounced live recalculation helper.
+ * @param {HTMLFormElement} form
+ * @param {() => void} onRecalc
+ * @param {number} [delayMs=180]
+ */
+export function bindLiveRecalc(form, onRecalc, delayMs = 180) {
+  let timer = null;
+  const trigger = () => {
+    clearTimeout(timer);
+    timer = setTimeout(onRecalc, delayMs);
+  };
+  form.addEventListener('input', trigger);
+  form.addEventListener('change', trigger);
+}

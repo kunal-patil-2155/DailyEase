@@ -3,6 +3,7 @@ import BaseLayout from './BaseLayout.astro';
 import Breadcrumb from '../components/common/Breadcrumb.astro';
 import AdSlot from '../components/monetization/AdSlot.astro';
 import AffiliateSection from '../components/monetization/AffiliateSection.astro';
+import CalculationHistory from '../components/common/CalculationHistory.astro';
 import ToolCard from '../components/common/ToolCard.astro';
 import { getToolById } from '../data/tools.js';
 
@@ -47,6 +48,8 @@ const relatedTools = relatedToolIds
     <div class="tool-workspace">
       <slot />
     </div>
+
+    <CalculationHistory />
 
     <AdSlot placement="tool-below" format="horizontal" />
 

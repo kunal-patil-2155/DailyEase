@@ -32,25 +32,30 @@ export function calculateAttendance({ attended, total, targetPercent = 75 }) {
   if (!tgt.valid) {
     return makeError(tgt.code, 'targetPercent', 'Enter a valid target attendance percentage.');
   }
-  if (tgt.value <= 0 || tgt.value >= 100) {
-    return makeError('OUT_OF_RANGE', 'targetPercent', 'Target percentage must be greater than 0% and less than 100%.');
+  if (tgt.value <= 0 || tgt.value > 100) {
+    return makeError('OUT_OF_RANGE', 'targetPercent', 'Target percentage must be greater than 0% and up to 100%.');
   }
 
   const currentPercent = (att.value / tot.value) * 100;
-  const status = currentPercent >= tgt.value ? 'safe' : 'shortage';
+  const isSafe = att.value * 100 + 1e-9 >= tgt.value * tot.value;
+  const status = isSafe ? 'safe' : 'shortage';
 
   let classesNeeded = 0;
   let classesCanMiss = 0;
 
   if (status === 'shortage') {
-    classesNeeded = Math.max(
-      0,
-      Math.ceil((tgt.value * tot.value - 100 * att.value) / (100 - tgt.value))
-    );
+    if (tgt.value === 100) {
+      classesNeeded = null;
+    } else {
+      classesNeeded = Math.max(
+        1,
+        Math.ceil((tgt.value * tot.value - 100 * att.value) / (100 - tgt.value))
+      );
+    }
   } else {
     classesCanMiss = Math.max(
       0,
-      Math.floor((100 * att.value - tgt.value * tot.value) / tgt.value)
+      Math.floor((100 * att.value - tgt.value * tot.value + 1e-9) / tgt.value)
     );
   }
 

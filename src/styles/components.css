@@ -380,3 +380,33 @@ a.card:hover {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Print Stylesheet — Prints only tool header & result panel */
+@media print {
+  .site-header,
+  .site-footer,
+  .breadcrumb,
+  .calc-form,
+  .calc-actions,
+  .history-section,
+  .related-section,
+  .tool-docs,
+  .ad-slot,
+  .affiliate-section {
+    display: none !important;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+
+  .calc-layout {
+    grid-template-columns: 1fr !important;
+  }
+
+  .card {
+    border: 1px solid #CCCCCC !important;
+    box-shadow: none !important;
+  }
+}

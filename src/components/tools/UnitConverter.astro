@@ -13,6 +13,7 @@ const categoryKeys = Object.keys(UNIT_CATEGORIES);
           <option value={key}>{UNIT_CATEGORIES[key].label}</option>
         ))}
       </select>
+      <p id="unit-cat-hint" class="field-hint" hidden></p>
     </div>
 
     <div class="field-group">
@@ -55,6 +56,8 @@ const categoryKeys = Object.keys(UNIT_CATEGORIES);
 
       <div class="calc-actions">
         <button type="button" id="unit-copy" class="btn btn-secondary">Copy Result</button>
+        <button type="button" id="unit-share" class="btn btn-secondary">Share Link</button>
+        <button type="button" id="unit-print" class="btn btn-ghost">Print</button>
       </div>
     </div>
   </section>
@@ -63,7 +66,16 @@ const categoryKeys = Object.keys(UNIT_CATEGORIES);
 <script>
   import { UNIT_CATEGORIES, convertUnit } from '../../lib/calculators/unit-converter.js';
   import { formatPrecision } from '../../lib/utils/format.js';
-  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+  import {
+    clearErrors,
+    showFieldError,
+    bindCopyButton,
+    bindShareButton,
+    bindPrintButton,
+    buildQueryString,
+    readQueryParams,
+  } from '../../lib/utils/dom.js';
+  import { addHistoryEntry } from '../../lib/utils/history.js';
 
   const root = document.getElementById('unit-calc');
   if (root) {
@@ -76,9 +88,25 @@ const categoryKeys = Object.keys(UNIT_CATEGORIES);
     const emptyEl = document.getElementById('unit-empty');
     const resultsEl = document.getElementById('unit-results');
     const copyBtn = document.getElementById('unit-copy');
+    const shareBtn = document.getElementById('unit-share');
+    const printBtn = document.getElementById('unit-print');
     let lastSummary = '';
+    let lastQuery = '';
 
     const populateUnits = (category) => {
+      const hintEl = document.getElementById('unit-cat-hint');
+      if (hintEl) {
+        if (category === 'land') {
+          hintEl.textContent = 'Note: Bigha size varies by Indian state/region; 1 Bigha here uses the 5/8 Acre (~2,529.29 m²) reference.';
+          hintEl.hidden = false;
+        } else if (category === 'data') {
+          hintEl.textContent = 'Decimal units (KB, MB, GB) use powers of 1000; Binary units (KiB, MiB, GiB) use powers of 1024.';
+          hintEl.hidden = false;
+        } else {
+          hintEl.textContent = '';
+          hintEl.hidden = true;
+        }
+      }
       const units = UNIT_CATEGORIES[category]?.units || {};
       const entries = Object.entries(units);
       fromSelect.replaceChildren();
@@ -133,6 +161,14 @@ const categoryKeys = Object.keys(UNIT_CATEGORIES);
       document.getElementById('unit-out-label').textContent = `${d.inputValue} ${fromLabel} =`;
       document.getElementById('unit-out-val').textContent = `${formatted} ${toLabel}`;
       lastSummary = `${d.inputValue} ${fromLabel} = ${formatted} ${toLabel}`;
+      lastQuery = buildQueryString({ c: d.category, f: d.fromUnit, t: d.toUnit, v: valueInput.value });
+      addHistoryEntry({
+        toolId: 'unit-converter',
+        toolName: 'Unit Converter',
+        inputSummary: `${d.inputValue} ${d.fromUnit} → ${d.toUnit}`,
+        resultSummary: `${formatted} ${d.toUnit}`,
+        urlQuery: lastQuery,
+      });
       emptyEl.hidden = true;
       resultsEl.hidden = false;
     };
@@ -162,6 +198,18 @@ const categoryKeys = Object.keys(UNIT_CATEGORIES);
       runConversion();
     });
 
+    const qp = readQueryParams(['c', 'f', 't', 'v']);
+    if (qp.c && UNIT_CATEGORIES[qp.c]) {
+      catSelect.value = qp.c;
+      populateUnits(qp.c);
+      if (qp.f && UNIT_CATEGORIES[qp.c].units[qp.f]) fromSelect.value = qp.f;
+      if (qp.t && UNIT_CATEGORIES[qp.c].units[qp.t]) toSelect.value = qp.t;
+      if (qp.v !== undefined) {
+        valueInput.value = qp.v;
+        runConversion();
+      }
+    }
+
     form.addEventListener('reset', () => {
       setTimeout(() => {
         populateUnits(catSelect.value);
@@ -169,9 +217,12 @@ const categoryKeys = Object.keys(UNIT_CATEGORIES);
         emptyEl.hidden = false;
         resultsEl.hidden = true;
         lastSummary = '';
+        lastQuery = '';
       }, 0);
     });
 
     bindCopyButton(copyBtn, () => lastSummary);
+    bindShareButton(shareBtn, () => lastQuery);
+    bindPrintButton(printBtn);
   }
 </script>

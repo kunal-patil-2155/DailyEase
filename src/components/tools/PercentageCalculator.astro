@@ -1,6 +1,6 @@
 ---
 /**
- * Percentage Calculator UI Component
+ * Percentage Calculator UI Component (5 Modes)
  */
 ---
 
@@ -12,6 +12,8 @@
         <option value="of">What is X% of Y?</option>
         <option value="isWhatPercent">X is what % of Y?</option>
         <option value="change">Percentage change from X to Y</option>
+        <option value="difference">Percentage difference between X and Y</option>
+        <option value="reverse">Original value before Y% change (final X)</option>
       </select>
     </div>
 
@@ -55,7 +57,7 @@
           <span class="result-row-label">Absolute Difference</span>
           <span id="pct-diff" class="result-row-value">0</span>
         </div>
-        <div class="result-row">
+        <div class="result-row" id="pct-dir-row">
           <span class="result-row-label">Direction</span>
           <span id="pct-dir" class="result-row-value">—</span>
         </div>
@@ -63,6 +65,8 @@
 
       <div class="calc-actions">
         <button type="button" id="pct-copy" class="btn btn-secondary">Copy Result</button>
+        <button type="button" id="pct-share" class="btn btn-secondary">Share Link</button>
+        <button type="button" id="pct-print" class="btn btn-ghost">Print</button>
       </div>
     </div>
   </section>
@@ -71,7 +75,17 @@
 <script>
   import { calculatePercentage } from '../../lib/calculators/percentage.js';
   import { formatNumber, formatPercent } from '../../lib/utils/format.js';
-  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+  import {
+    clearErrors,
+    showFieldError,
+    bindCopyButton,
+    bindShareButton,
+    bindPrintButton,
+    buildQueryString,
+    readQueryParams,
+    bindLiveRecalc,
+  } from '../../lib/utils/dom.js';
+  import { addHistoryEntry } from '../../lib/utils/history.js';
 
   const root = document.getElementById('pct-calc');
   if (root) {
@@ -82,8 +96,12 @@
     const emptyEl = document.getElementById('pct-empty');
     const resultsEl = document.getElementById('pct-results');
     const extraRows = document.getElementById('pct-extra-rows');
+    const dirRow = document.getElementById('pct-dir-row');
     const copyBtn = document.getElementById('pct-copy');
+    const shareBtn = document.getElementById('pct-share');
+    const printBtn = document.getElementById('pct-print');
     let lastSummary = '';
+    let lastQuery = '';
 
     const updateLabels = () => {
       const m = modeEl.value;
@@ -93,6 +111,12 @@
       } else if (m === 'isWhatPercent') {
         xLabel.textContent = 'Part Value (X)';
         yLabel.textContent = 'Total Value (Y)';
+      } else if (m === 'difference') {
+        xLabel.textContent = 'First Value (X)';
+        yLabel.textContent = 'Second Value (Y)';
+      } else if (m === 'reverse') {
+        xLabel.textContent = 'Final Value (X)';
+        yLabel.textContent = 'Change % (Y, e.g. 20 or -20)';
       } else {
         xLabel.textContent = 'Initial Value (X)';
         yLabel.textContent = 'New Value (Y)';
@@ -104,8 +128,7 @@
       clearErrors(root);
     });
 
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
+    const run = () => {
       clearErrors(root);
       const data = new FormData(form);
       const res = calculatePercentage({
@@ -132,19 +155,61 @@
         document.getElementById('pct-out-val').textContent = formatPercent(d.result);
         extraRows.hidden = true;
         lastSummary = `${formatNumber(d.x)} is ${formatPercent(d.result)} of ${formatNumber(d.y)}`;
+      } else if (d.mode === 'difference') {
+        document.getElementById('pct-out-label').textContent = 'Percentage Difference';
+        document.getElementById('pct-out-val').textContent = formatPercent(d.result);
+        document.getElementById('pct-diff').textContent = formatNumber(d.difference);
+        dirRow.hidden = true;
+        extraRows.hidden = false;
+        lastSummary = `Percentage difference between ${formatNumber(d.x)} and ${formatNumber(d.y)}: ${formatPercent(d.result)}`;
+      } else if (d.mode === 'reverse') {
+        document.getElementById('pct-out-label').textContent = 'Original Value';
+        document.getElementById('pct-out-val').textContent = formatNumber(d.result);
+        extraRows.hidden = true;
+        lastSummary = `Original value before ${formatNumber(d.y)}% change to ${formatNumber(d.x)} = ${formatNumber(d.result)}`;
       } else {
         document.getElementById('pct-out-label').textContent = 'Percentage Change';
         document.getElementById('pct-out-val').textContent = formatPercent(d.result);
         document.getElementById('pct-diff').textContent = formatNumber(d.difference);
         document.getElementById('pct-dir').textContent =
           d.direction === 'increase' ? 'Increase' : d.direction === 'decrease' ? 'Decrease' : 'No change';
+        dirRow.hidden = false;
         extraRows.hidden = false;
         lastSummary = `Change from ${formatNumber(d.x)} to ${formatNumber(d.y)}: ${formatPercent(d.result)} (${d.direction})`;
       }
 
+      lastQuery = buildQueryString({ m: d.mode, x: data.get('x'), y: data.get('y') });
+      addHistoryEntry({
+        toolId: 'percentage-calculator',
+        toolName: 'Percentage Calculator',
+        inputSummary: `${d.mode}: ${d.x}, ${d.y}`,
+        resultSummary: document.getElementById('pct-out-val').textContent,
+        urlQuery: lastQuery,
+      });
       emptyEl.hidden = true;
       resultsEl.hidden = false;
+    };
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      run();
     });
+
+    bindLiveRecalc(form, () => {
+      const fd = new FormData(form);
+      if (fd.get('x') !== '' && fd.get('y') !== '') run();
+    });
+
+    const qp = readQueryParams(['m', 'x', 'y']);
+    if (qp.x !== undefined && qp.y !== undefined) {
+      if (qp.m && ['of', 'isWhatPercent', 'change', 'difference', 'reverse'].includes(qp.m)) {
+        modeEl.value = qp.m;
+        updateLabels();
+      }
+      form.querySelector('[name="x"]').value = qp.x;
+      form.querySelector('[name="y"]').value = qp.y;
+      run();
+    }
 
     form.addEventListener('reset', () => {
       clearErrors(root);
@@ -152,8 +217,11 @@
       emptyEl.hidden = false;
       resultsEl.hidden = true;
       lastSummary = '';
+      lastQuery = '';
     });
 
     bindCopyButton(copyBtn, () => lastSummary);
+    bindShareButton(shareBtn, () => lastQuery);
+    bindPrintButton(printBtn);
   }
 </script>

@@ -1,0 +1,146 @@
+---
+/**
+ * Privacy-First Local Calculation History Panel
+ */
+---
+
+<section id="calc-history-section" class="history-section" aria-labelledby="history-heading" hidden>
+  <div class="history-header">
+    <h2 id="history-heading">Recent Calculations (Local)</h2>
+    <button type="button" id="history-clear-all" class="btn btn-ghost history-clear-btn">Clear All</button>
+  </div>
+  <p class="text-secondary history-note">Stored locally in your browser. Never sent to a server.</p>
+  <ul id="history-list" class="history-list"></ul>
+</section>
+
+<style>
+  .history-section {
+    margin-top: var(--space-8);
+    padding-top: var(--space-6);
+    border-top: 1px solid var(--color-border);
+  }
+  .history-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .history-header h2 {
+    font-size: var(--text-lg);
+  }
+  .history-note {
+    font-size: var(--text-xs);
+    margin-top: var(--space-1);
+    margin-bottom: var(--space-4);
+  }
+  .history-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: var(--space-3);
+  }
+  :global(.history-item) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+  }
+  :global(.history-item-info) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  :global(.history-item-title) {
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  :global(.history-item-meta) {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+  :global(.history-item-actions) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+</style>
+
+<script>
+  import { getHistory, deleteHistoryEntry, clearHistory } from '../../lib/utils/history.js';
+
+  const section = document.getElementById('calc-history-section');
+  const listEl = document.getElementById('history-list');
+  const clearBtn = document.getElementById('history-clear-all');
+
+  if (section && listEl && clearBtn) {
+    const render = () => {
+      const items = getHistory();
+      listEl.replaceChildren();
+      if (items.length === 0) {
+        section.hidden = true;
+        return;
+      }
+      section.hidden = false;
+
+      items.slice(0, 10).forEach((item) => {
+        const li = document.createElement('li');
+        li.className = 'history-item';
+
+        const info = document.createElement('div');
+        info.className = 'history-item-info';
+
+        const title = document.createElement('span');
+        title.className = 'history-item-title';
+        title.textContent = `${item.toolName}: ${item.resultSummary}`;
+
+        const meta = document.createElement('span');
+        meta.className = 'history-item-meta';
+        const dateStr = new Date(item.timestamp).toLocaleDateString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        meta.textContent = `${item.inputSummary} • ${dateStr}`;
+
+        info.appendChild(title);
+        info.appendChild(meta);
+
+        const actions = document.createElement('div');
+        actions.className = 'history-item-actions';
+
+        const reopen = document.createElement('a');
+        reopen.className = 'btn btn-secondary';
+        reopen.textContent = 'Reopen';
+        reopen.href = item.urlQuery
+          ? `/tools/${item.toolId}/?${item.urlQuery}`
+          : `/tools/${item.toolId}/`;
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn btn-ghost';
+        del.textContent = 'Delete';
+        del.setAttribute('aria-label', `Delete ${item.toolName} history item`);
+        del.addEventListener('click', () => deleteHistoryEntry(item.id));
+
+        actions.appendChild(reopen);
+        actions.appendChild(del);
+
+        li.appendChild(info);
+        li.appendChild(actions);
+        listEl.appendChild(li);
+      });
+    };
+
+    clearBtn.addEventListener('click', () => clearHistory());
+    window.addEventListener('de:history-updated', render);
+    render();
+  }
+</script>

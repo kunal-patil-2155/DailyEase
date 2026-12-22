@@ -216,3 +216,120 @@ test('Unit Converter: weight, area, volume, and speed', () => {
   assert.equal(speed.ok, true);
   assertClose(speed.data.result, 10, 1e-6);
 });
+
+// Phase 1 Bug-Fix Regression Tests
+test('Regression: Attendance exact IEEE-754 boundaries & 100% target', () => {
+  for (const [att, tot, tgt] of [
+    [29, 100, 29],
+    [57, 100, 57],
+    [58, 100, 58],
+    [10, 10, 100],
+  ]) {
+    const res = calculateAttendance({ attended: att, total: tot, targetPercent: tgt });
+    assert.equal(res.ok, true);
+    assert.equal(res.data.status, 'safe');
+    assert.equal(res.data.classesNeeded, 0);
+  }
+  const impossible100 = calculateAttendance({ attended: 9, total: 10, targetPercent: 100 });
+  assert.equal(impossible100.ok, true);
+  assert.equal(impossible100.data.status, 'shortage');
+  assert.equal(impossible100.data.classesNeeded, null);
+});
+
+test('Regression: Percentage & Unit Converter reject Infinity overflow', () => {
+  const pctOverflow = calculatePercentage({ mode: 'of', x: 1e200, y: 1e200 });
+  assert.equal(pctOverflow.ok, false);
+  assert.equal(pctOverflow.error.code, 'OUT_OF_RANGE');
+
+  const unitOverflow = convertUnit({ category: 'length', fromUnit: 'km', toUnit: 'mm', value: 1e306 });
+  assert.equal(unitOverflow.ok, false);
+  assert.equal(unitOverflow.error.code, 'OUT_OF_RANGE');
+});
+
+test('Regression: Unit Converter rejects temperatures below absolute zero', () => {
+  assert.equal(convertUnit({ category: 'temperature', fromUnit: 'C', toUnit: 'K', value: -273.16 }).ok, false);
+  assert.equal(convertUnit({ category: 'temperature', fromUnit: 'F', toUnit: 'C', value: -460 }).ok, false);
+  assert.equal(convertUnit({ category: 'temperature', fromUnit: 'K', toUnit: 'C', value: -0.1 }).ok, false);
+  assert.equal(convertUnit({ category: 'temperature', fromUnit: 'C', toUnit: 'K', value: -273.15 }).ok, true);
+});
+
+test('Regression: CGPA does not silently clamp >100% multiplier', () => {
+  const res = calculateCgpa({ subjects: [{ gradePoint: 8, credit: 4 }], maxScale: 10, conversionFactor: 15 });
+  assert.equal(res.ok, true);
+  assert.equal(res.data.estimatedPercent, 120);
+  assert.equal(res.data.percentExceeds100, true);
+});
+
+// Phase 2 Upgrade Tests
+test('Phase 2: EMI amortization schedule & prepayment simulation', () => {
+  const res = calculateEmi({
+    principal: 1000000,
+    annualRate: 8.5,
+    tenureValue: 20,
+    tenureUnit: 'years',
+    prepaymentAmount: 200000,
+    prepaymentMonth: 12,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.data.schedule.length, 240);
+  assertClose(res.data.schedule[239].balance, 0, 0.01);
+  assert.ok(res.data.prepaymentSummary);
+  assert.ok(res.data.prepaymentSummary.monthsSaved > 0);
+  assert.ok(res.data.prepaymentSummary.interestSaved > 0);
+});
+
+test('Phase 2: Percentage difference and reverse modes', () => {
+  const diff = calculatePercentage({ mode: 'difference', x: 100, y: 150 });
+  assert.equal(diff.ok, true);
+  assert.equal(diff.data.result, 40);
+  assert.equal(diff.data.difference, 50);
+
+  const rev = calculatePercentage({ mode: 'reverse', x: 120, y: 20 });
+  assert.equal(rev.ok, true);
+  assert.equal(rev.data.result, 100);
+
+  assert.equal(calculatePercentage({ mode: 'reverse', x: 100, y: -100 }).ok, false);
+});
+
+test('Phase 2: Discount flat, stacked, and optional GST', () => {
+  const flat = calculateDiscount({ mode: 'flat', originalPrice: 2000, flatDiscount: 500, gstRate: 18 });
+  assert.equal(flat.ok, true);
+  assert.equal(flat.data.finalPrice, 1500);
+  assert.equal(flat.data.gstAmount, 270);
+  assert.equal(flat.data.finalWithGst, 1770);
+
+  const stacked = calculateDiscount({ mode: 'stacked', originalPrice: 1000, discountPercent: 20, secondDiscountPercent: 10 });
+  assert.equal(stacked.ok, true);
+  assert.equal(stacked.data.finalPrice, 720);
+  assertClose(stacked.data.discountPercent, 28, 1e-9);
+});
+
+test('Phase 2: Unit Converter data storage (decimal vs binary), time, and Indian land units', () => {
+  const dec = convertUnit({ category: 'data', fromUnit: 'GB', toUnit: 'MB', value: 1 });
+  assert.equal(dec.data.result, 1000);
+
+  const bin = convertUnit({ category: 'data', fromUnit: 'GiB', toUnit: 'MiB', value: 1 });
+  assert.equal(bin.data.result, 1024);
+
+  const time = convertUnit({ category: 'time', fromUnit: 'week', toUnit: 'h', value: 1 });
+  assert.equal(time.data.result, 168);
+
+  const land = convertUnit({ category: 'land', fromUnit: 'acre', toUnit: 'cent', value: 1 });
+  assertClose(land.data.result, 100, 1e-6);
+});
+
+test('Phase 2: Fuel Cost EV mode', () => {
+  const ev = calculateFuelCost({
+    vehicleMode: 'ev',
+    distanceKm: 200,
+    consumptionKwhPer100Km: 15,
+    electricityPricePerKwh: 8,
+    passengers: 2,
+    isReturnTrip: false,
+  });
+  assert.equal(ev.ok, true);
+  assert.equal(ev.data.energyRequiredKwh, 30);
+  assert.equal(ev.data.totalCost, 240);
+  assert.equal(ev.data.costPerPerson, 120);
+  assert.equal(ev.data.costPerKm, 1.2);
+});

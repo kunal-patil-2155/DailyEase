@@ -1,6 +1,6 @@
 ---
 /**
- * EMI Calculator UI Component
+ * EMI Calculator UI Component (with Visual Split, Prepayment Simulator & Amortization Schedule)
  */
 ---
 
@@ -28,7 +28,7 @@
       <label class="field-label" for="emi-tenure">Loan Tenure</label>
       <div class="calc-row-inline">
         <div class="input-wrap">
-          <input id="emi-tenure" name="tenureValue" type="number" inputmode="numeric" min="1" step="1" class="field-input" placeholder="e.g. 20" aria-describedby="emi-tenure-err" />
+          <input id="emi-tenure" name="tenureValue" type="number" inputmode="decimal" min="0.1" step="any" class="field-input" placeholder="e.g. 20" aria-describedby="emi-tenure-err" />
         </div>
         <select name="tenureUnit" aria-label="Tenure unit" class="field-select field-select-standalone">
           <option value="years" selected>Years</option>
@@ -37,6 +37,28 @@
       </div>
       <p id="emi-tenure-err" class="field-error" data-error-for="tenureValue" hidden></p>
     </div>
+
+    <details class="emi-prepay-details">
+      <summary class="emi-prepay-summary">Optional: Part-Payment / Prepayment Simulator</summary>
+      <div class="emi-prepay-fields">
+        <div class="field-group">
+          <label class="field-label" for="emi-prepay-amt">Lump-Sum Part-Payment</label>
+          <div class="input-wrap">
+            <span class="input-affix" aria-hidden="true">₹</span>
+            <input id="emi-prepay-amt" name="prepaymentAmount" type="number" inputmode="decimal" min="0" step="any" class="field-input" placeholder="e.g. 100000" aria-describedby="emi-prepay-amt-err" />
+          </div>
+          <p id="emi-prepay-amt-err" class="field-error" data-error-for="prepaymentAmount" hidden></p>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="emi-prepay-month">Prepayment Month</label>
+          <div class="input-wrap">
+            <input id="emi-prepay-month" name="prepaymentMonth" type="number" inputmode="numeric" min="1" step="1" value="12" class="field-input" aria-describedby="emi-prepay-month-err" />
+          </div>
+          <p id="emi-prepay-month-err" class="field-error" data-error-for="prepaymentMonth" hidden></p>
+        </div>
+      </div>
+    </details>
 
     <div class="calc-actions">
       <button type="submit" class="btn btn-primary">Calculate EMI</button>
@@ -53,6 +75,15 @@
       <div class="result-primary">
         <div class="result-primary-label">Monthly EMI</div>
         <div id="emi-monthly" class="result-primary-value">₹0</div>
+      </div>
+
+      <div class="emi-split-bar" aria-label="Principal versus interest breakdown">
+        <div id="emi-bar-principal" class="emi-bar-p" style="width: 50%"></div>
+        <div id="emi-bar-interest" class="emi-bar-i" style="width: 50%"></div>
+      </div>
+      <div class="emi-split-legend">
+        <span class="legend-item"><span class="dot dot-p"></span> Principal</span>
+        <span class="legend-item"><span class="dot dot-i"></span> Interest</span>
       </div>
 
       <div class="result-rows">
@@ -74,25 +105,193 @@
         </div>
       </div>
 
+      <div id="emi-prepay-box" class="emi-prepay-box" hidden>
+        <div class="result-status-banner is-safe" id="emi-prepay-banner"></div>
+        <div class="result-rows">
+          <div class="result-row">
+            <span class="result-row-label">Revised Tenure</span>
+            <span id="emi-prepay-tenure" class="result-row-value">0 months</span>
+          </div>
+          <div class="result-row">
+            <span class="result-row-label">Revised Total Interest</span>
+            <span id="emi-prepay-interest" class="result-row-value">₹0</span>
+          </div>
+        </div>
+      </div>
+
       <div class="calc-actions">
         <button type="button" id="emi-copy" class="btn btn-secondary">Copy Result</button>
+        <button type="button" id="emi-share" class="btn btn-secondary">Share Link</button>
+        <button type="button" id="emi-print" class="btn btn-ghost">Print</button>
       </div>
     </div>
   </section>
 </div>
 
+<details id="emi-schedule-wrap" class="card emi-schedule-wrap" hidden>
+  <summary class="emi-prepay-summary">View Monthly Amortization Schedule</summary>
+  <div class="emi-table-scroll">
+    <table class="emi-table">
+      <thead>
+        <tr>
+          <th>Month</th>
+          <th>EMI</th>
+          <th>Principal</th>
+          <th>Interest</th>
+          <th>Balance</th>
+        </tr>
+      </thead>
+      <tbody id="emi-schedule-body"></tbody>
+    </table>
+  </div>
+</details>
+
+<style>
+  .emi-prepay-details {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+    background-color: var(--color-surface-subtle);
+  }
+  .emi-prepay-summary {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    color: var(--color-text);
+  }
+  .emi-prepay-fields {
+    margin-top: var(--space-3);
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 520px) {
+    .emi-prepay-fields {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  .emi-split-bar {
+    display: flex;
+    height: 10px;
+    border-radius: var(--radius-full);
+    overflow: hidden;
+    background-color: var(--color-surface-subtle);
+  }
+  .emi-bar-p {
+    background-color: var(--color-accent);
+  }
+  .emi-bar-i {
+    background-color: var(--color-text-secondary);
+    opacity: 0.45;
+  }
+  .emi-split-legend {
+    display: flex;
+    gap: var(--space-4);
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .dot-p {
+    background-color: var(--color-accent);
+  }
+  .dot-i {
+    background-color: var(--color-text-secondary);
+    opacity: 0.45;
+  }
+  .emi-prepay-box {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--color-border);
+  }
+  .emi-schedule-wrap {
+    margin-top: var(--space-6);
+  }
+  .emi-table-scroll {
+    margin-top: var(--space-4);
+    max-height: 360px;
+    overflow: auto;
+  }
+  .emi-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .emi-table th,
+  .emi-table td {
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--color-border);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .emi-table th:first-child,
+  .emi-table td:first-child {
+    text-align: left;
+  }
+  .emi-table th {
+    position: sticky;
+    top: 0;
+    background-color: var(--color-surface);
+    font-weight: 600;
+  }
+</style>
+
 <script>
   import { calculateEmi } from '../../lib/calculators/emi.js';
   import { formatINR, formatPercent } from '../../lib/utils/format.js';
-  import { clearErrors, showFieldError, bindCopyButton } from '../../lib/utils/dom.js';
+  import {
+    clearErrors,
+    showFieldError,
+    bindCopyButton,
+    bindShareButton,
+    bindPrintButton,
+    buildQueryString,
+    readQueryParams,
+    bindLiveRecalc,
+  } from '../../lib/utils/dom.js';
+  import { addHistoryEntry } from '../../lib/utils/history.js';
 
   const root = document.getElementById('emi-calc');
+  const scheduleWrap = document.getElementById('emi-schedule-wrap');
+  const scheduleBody = document.getElementById('emi-schedule-body');
+
   if (root) {
     const form = root.querySelector('form');
     const emptyEl = document.getElementById('emi-empty');
     const resultsEl = document.getElementById('emi-results');
+    const prepayBox = document.getElementById('emi-prepay-box');
     const copyBtn = document.getElementById('emi-copy');
+    const shareBtn = document.getElementById('emi-share');
+    const printBtn = document.getElementById('emi-print');
     let lastSummary = '';
+    let lastQuery = '';
+
+    const renderSchedule = (rows) => {
+      scheduleBody.replaceChildren();
+      const frag = document.createDocumentFragment();
+      rows.forEach((r) => {
+        const tr = document.createElement('tr');
+        [String(r.month), formatINR(r.emi), formatINR(r.principalPaid), formatINR(r.interestPaid), formatINR(r.balance)].forEach((txt) => {
+          const td = document.createElement('td');
+          td.textContent = txt;
+          tr.appendChild(td);
+        });
+        frag.appendChild(tr);
+      });
+      scheduleBody.appendChild(frag);
+    };
 
     const run = () => {
       clearErrors(root);
@@ -102,11 +301,14 @@
         annualRate: data.get('annualRate'),
         tenureValue: data.get('tenureValue'),
         tenureUnit: data.get('tenureUnit'),
+        prepaymentAmount: data.get('prepaymentAmount'),
+        prepaymentMonth: data.get('prepaymentMonth'),
       });
 
       if (!res.ok) {
         emptyEl.hidden = false;
         resultsEl.hidden = true;
+        scheduleWrap.hidden = true;
         showFieldError(root, res.error.field, res.error.message);
         return;
       }
@@ -117,8 +319,39 @@
       document.getElementById('emi-out-interest').textContent = `${formatINR(d.totalInterest)} (${formatPercent(d.interestPercent)})`;
       document.getElementById('emi-out-total').textContent = formatINR(d.totalPayment);
       document.getElementById('emi-out-months').textContent = `${d.tenureMonths} months`;
+      document.getElementById('emi-bar-principal').style.width = `${d.principalPercent.toFixed(2)}%`;
+      document.getElementById('emi-bar-interest').style.width = `${d.interestPercent.toFixed(2)}%`;
 
+      if (d.prepaymentSummary) {
+        const pp = d.prepaymentSummary;
+        document.getElementById('emi-prepay-banner').textContent =
+          `Part-payment saves ${formatINR(pp.interestSaved)} in interest and ${pp.monthsSaved} month(s)!`;
+        document.getElementById('emi-prepay-tenure').textContent = `${pp.revisedMonths} months`;
+        document.getElementById('emi-prepay-interest').textContent = formatINR(pp.revisedTotalInterest);
+        prepayBox.hidden = false;
+        renderSchedule(pp.revisedSchedule);
+      } else {
+        prepayBox.hidden = true;
+        renderSchedule(d.schedule);
+      }
+
+      scheduleWrap.hidden = false;
       lastSummary = `Monthly EMI: ${formatINR(d.monthlyEmi)} | Total Interest: ${formatINR(d.totalInterest)} | Total Payment: ${formatINR(d.totalPayment)}`;
+      lastQuery = buildQueryString({
+        p: data.get('principal'),
+        r: data.get('annualRate'),
+        t: data.get('tenureValue'),
+        u: data.get('tenureUnit'),
+        pp: data.get('prepaymentAmount'),
+        pm: data.get('prepaymentAmount') ? data.get('prepaymentMonth') : '',
+      });
+      addHistoryEntry({
+        toolId: 'emi-calculator',
+        toolName: 'EMI Calculator',
+        inputSummary: `${formatINR(d.principal)}, ${data.get('annualRate')}%, ${d.tenureMonths}m`,
+        resultSummary: `${formatINR(d.monthlyEmi)}/mo`,
+        urlQuery: lastQuery,
+      });
       emptyEl.hidden = true;
       resultsEl.hidden = false;
     };
@@ -128,13 +361,37 @@
       run();
     });
 
+    bindLiveRecalc(form, () => {
+      const fd = new FormData(form);
+      if (fd.get('principal') && fd.get('annualRate') !== '' && fd.get('tenureValue')) {
+        run();
+      }
+    });
+
+    const qp = readQueryParams(['p', 'r', 't', 'u', 'pp', 'pm']);
+    if (qp.p && qp.r !== undefined && qp.t) {
+      form.querySelector('[name="principal"]').value = qp.p;
+      form.querySelector('[name="annualRate"]').value = qp.r;
+      form.querySelector('[name="tenureValue"]').value = qp.t;
+      if (qp.u === 'months' || qp.u === 'years') form.querySelector('[name="tenureUnit"]').value = qp.u;
+      if (qp.pp) form.querySelector('[name="prepaymentAmount"]').value = qp.pp;
+      if (qp.pm) form.querySelector('[name="prepaymentMonth"]').value = qp.pm;
+      run();
+    }
+
     form.addEventListener('reset', () => {
       clearErrors(root);
       emptyEl.hidden = false;
       resultsEl.hidden = true;
+      prepayBox.hidden = true;
+      scheduleWrap.hidden = true;
+      scheduleBody.replaceChildren();
       lastSummary = '';
+      lastQuery = '';
     });
 
     bindCopyButton(copyBtn, () => lastSummary);
+    bindShareButton(shareBtn, () => lastQuery);
+    bindPrintButton(printBtn);
   }
 </script>
