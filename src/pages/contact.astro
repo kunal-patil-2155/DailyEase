@@ -3,7 +3,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Breadcrumb from '../components/common/Breadcrumb.astro';
 
 const contactEmail = import.meta.env.PUBLIC_CONTACT_EMAIL || 'kunaldev2155@gmail.com';
-const formEndpoint = `https://formsubmit.co/ajax/${contactEmail}`;
+const web3formsKey = import.meta.env.PUBLIC_WEB3FORMS_ACCESS_KEY || '';
+const formEndpoint = 'https://api.web3forms.com/submit';
 const breadcrumbs = [
   { label: 'Home', href: '/' },
   { label: 'Contact' },
@@ -22,8 +23,8 @@ const breadcrumbs = [
       the form below, or email us directly at <a href={`mailto:${contactEmail}`}>{contactEmail}</a>.
     </p>
 
-    <form id="contact-form" class="card calc-form" data-endpoint={formEndpoint} novalidate style="max-width: 640px; margin-top: 1.5rem;">
-      <input type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" />
+    <form id="contact-form" class="card calc-form" data-endpoint={formEndpoint} data-access-key={web3formsKey} novalidate style="max-width: 640px; margin-top: 1.5rem;">
+      <input type="checkbox" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" />
 
       <div class="field-group">
         <label class="field-label" for="contact-name">Name <span aria-hidden="true">*</span></label>
@@ -73,9 +74,12 @@ const breadcrumbs = [
 </BaseLayout>
 
 <script>
+  import { submitContactForm } from '../lib/utils/contact-submit.js';
+
   const form = document.getElementById('contact-form');
   if (form) {
     const endpoint = form.dataset.endpoint;
+    const accessKey = form.dataset.accessKey || '';
     const submitBtn = document.getElementById('contact-submit');
     const statusEl = document.getElementById('contact-status');
     const fields = {
@@ -129,30 +133,21 @@ const breadcrumbs = [
       statusEl.hidden = true;
 
       try {
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({
-            name: fields.name.input.value.trim(),
-            email: fields.email.input.value.trim(),
-            _replyto: fields.email.input.value.trim(),
-            subject: fields.subject.input.value.trim(),
-            _subject: `New DailyEase Support Query: ${fields.subject.input.value.trim()}`,
-            message: fields.message.input.value.trim(),
-            _honey: form.querySelector('input[name="_honey"]')?.value || '',
-          }),
+        const result = await submitContactForm(endpoint, {
+          access_key: accessKey,
+          name: fields.name.input.value.trim(),
+          email: fields.email.input.value.trim(),
+          replyto: fields.email.input.value.trim(),
+          subject: `New DailyEase Support Query: ${fields.subject.input.value.trim()}`,
+          message: fields.message.input.value.trim(),
+          botcheck: Boolean(form.querySelector('input[name="botcheck"]')?.checked),
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || (data.success !== true && data.success !== 'true')) {
-          throw new Error(data.message || 'Unable to send message right now.');
+        if (!result.ok) {
+          showStatus(result.message, true);
+          return;
         }
-        showStatus('Thank you! Your message has been sent. We will reply to your email soon.', false);
+        showStatus(result.message, false);
         form.reset();
-      } catch {
-        showStatus('Sorry, we could not deliver your message right now. Your text has been preserved — please try again or email kunaldev2155@gmail.com directly.', true);
       } finally {
         isSubmitting = false;
         submitBtn.disabled = false;
