@@ -18,9 +18,19 @@ import WordCounter from '../../components/tools/WordCounter.astro';
 import TextUtilities from '../../components/tools/TextUtilities.astro';
 import QrCodeGenerator from '../../components/tools/QrCodeGenerator.astro';
 import ImageCompressor from '../../components/tools/ImageCompressor.astro';
+import ImageResizer from '../../components/tools/ImageResizer.astro';
+import ExamDocumentStudio from '../../components/tools/ExamDocumentStudio.astro';
+import JpgToPdf from '../../components/tools/JpgToPdf.astro';
+import PdfCompressor from '../../components/tools/PdfCompressor.astro';
+import PdfMerger from '../../components/tools/PdfMerger.astro';
+import PdfSplitter from '../../components/tools/PdfSplitter.astro';
+import PdfToJpg from '../../components/tools/PdfToJpg.astro';
 import TodoListTool from '../../components/tools/TodoListTool.astro';
 import HabitTrackerTool from '../../components/tools/HabitTrackerTool.astro';
 import DeadlinePlannerTool from '../../components/tools/DeadlinePlannerTool.astro';
+import IncomeTaxComparator from '../../components/tools/IncomeTaxComparator.astro';
+import HraCalculator from '../../components/tools/HraCalculator.astro';
+import GstInvoiceGenerator from '../../components/tools/GstInvoiceGenerator.astro';
 
 export function getStaticPaths() {
   return getLiveTools().map((tool) => ({
@@ -58,6 +68,36 @@ const structuredData = JSON.stringify({
   relatedToolIds={tool.relatedToolIds}
 >
   <script type="application/ld+json" set:html={structuredData} />
+  <div id="de-tool-meta" data-slug={tool.id} data-name={tool.name} data-url={`/tools/${tool.id}/`} data-category={category?.name || 'Tools'} style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+    <span style="font-size:0.78rem;padding:4px 8px;border:1px solid var(--color-border);border-radius:var(--radius-sm);color:var(--color-text-secondary);">Processed in your browser</span>
+    <button type="button" id="de-fav-btn" class="btn btn-ghost" aria-pressed="false" style="font-size:0.85rem;">☆ Add to Favorites</button>
+  </div>
+  <script>
+    import { recordRecentTool, toggleFavoriteTool, isFavoriteTool } from '../../lib/utils/personalization.js';
+    const meta = document.getElementById('de-tool-meta');
+    const favBtn = document.getElementById('de-fav-btn');
+    if (meta) {
+      const toolInfo = {
+        slug: meta.dataset.slug,
+        name: meta.dataset.name,
+        url: meta.dataset.url,
+        category: meta.dataset.category,
+      };
+      recordRecentTool(toolInfo);
+      if (favBtn) {
+        const syncFav = () => {
+          const active = isFavoriteTool(toolInfo.slug);
+          favBtn.setAttribute('aria-pressed', String(active));
+          favBtn.textContent = active ? '★ Favorited' : '☆ Add to Favorites';
+        };
+        syncFav();
+        favBtn.addEventListener('click', () => {
+          toggleFavoriteTool(toolInfo);
+          syncFav();
+        });
+      }
+    }
+  </script>
   {tool.id === 'emi-calculator' && <EmiCalculator />}
   {tool.id === 'gst-calculator' && <GstCalculator />}
   {tool.id === 'percentage-calculator' && <PercentageCalculator />}
@@ -70,9 +110,19 @@ const structuredData = JSON.stringify({
   {tool.id === 'text-utilities' && <TextUtilities />}
   {tool.id === 'qr-code-generator' && <QrCodeGenerator />}
   {tool.id === 'image-compressor' && <ImageCompressor />}
+  {tool.id === 'image-resizer' && <ImageResizer />}
+  {tool.id === 'exam-document-studio' && <ExamDocumentStudio />}
+  {tool.id === 'jpg-to-pdf' && <JpgToPdf />}
+  {tool.id === 'pdf-compressor' && <PdfCompressor />}
+  {tool.id === 'pdf-merger' && <PdfMerger />}
+  {tool.id === 'pdf-splitter' && <PdfSplitter />}
+  {tool.id === 'pdf-to-jpg' && <PdfToJpg />}
   {tool.id === 'todo-list' && <TodoListTool />}
   {tool.id === 'habit-tracker' && <HabitTrackerTool />}
   {tool.id === 'deadline-planner' && <DeadlinePlannerTool />}
+  {tool.id === 'income-tax-regime-comparator' && <IncomeTaxComparator />}
+  {tool.id === 'hra-exemption-calculator' && <HraCalculator />}
+  {tool.id === 'gst-invoice-generator' && <GstInvoiceGenerator />}
   {FORMULA_CONFIGS[tool.id] && (
     <FormulaTool
       toolId={tool.id}

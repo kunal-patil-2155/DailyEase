@@ -1,0 +1,351 @@
+---
+/**
+ * Client-Side Image Resizer (HTML5 Canvas, 100% Local)
+ */
+---
+
+<div class="calc-layout" id="img-resize">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="ir-file">1. Upload Image(s) (PNG, JPEG, WebP, AVIF)</label>
+      <div id="ir-dropzone" style="border: 2px dashed var(--color-border); border-radius: var(--radius-md); padding: 1rem; text-align: center;">
+        <input id="ir-file" type="file" multiple accept="image/png,image/jpeg,image/webp,image/avif" class="field-input" aria-describedby="ir-err" />
+        <p class="text-secondary" style="font-size: 0.8rem; margin-top: 0.5rem;">Drag &amp; drop an image here, or tap to choose from your device.</p>
+      </div>
+      <p id="ir-err" class="field-error" role="alert" hidden></p>
+    </div>
+
+    <div class="field-group">
+      <span class="field-label">2. Resize Presets</span>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+        <button type="button" class="btn btn-ghost ir-pct" data-pct="50">50%</button>
+        <button type="button" class="btn btn-ghost ir-pct" data-pct="75">75%</button>
+        <button type="button" class="btn btn-ghost ir-pct" data-pct="100">Original</button>
+        <button type="button" class="btn btn-ghost ir-dim" data-w="1080" data-h="1080">1080×1080</button>
+        <button type="button" class="btn btn-ghost ir-dim" data-w="1280" data-h="720">1280×720</button>
+        <button type="button" class="btn btn-ghost ir-dim" data-w="413" data-h="531">Passport (3.5×4.5 cm)</button>
+        <button type="button" class="btn btn-ghost ir-dim" data-w="591" data-h="591">50×50 mm</button>
+      </div>
+    </div>
+
+    <div class="calc-row-inline">
+      <div class="field-group">
+        <label class="field-label" for="ir-width">Width (px)</label>
+        <div class="input-wrap">
+          <input id="ir-width" type="number" min="1" max="10000" step="1" placeholder="Width" class="field-input" />
+        </div>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="ir-height">Height (px)</label>
+        <div class="input-wrap">
+          <input id="ir-height" type="number" min="1" max="10000" step="1" placeholder="Height" class="field-input" />
+        </div>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+        <input id="ir-aspect" type="checkbox" checked />
+        <span>Maintain aspect ratio</span>
+      </label>
+    </div>
+
+    <div class="calc-row-inline">
+      <div class="field-group">
+        <label class="field-label" for="ir-format">Output Format</label>
+        <select id="ir-format" class="field-select field-select-standalone">
+          <option value="auto" selected>Auto (Keep Original)</option>
+          <option value="image/jpeg">JPEG</option>
+          <option value="image/webp">WebP</option>
+          <option value="image/avif">AVIF (Where Supported)</option>
+          <option value="image/png">PNG (Lossless / Transparency)</option>
+        </select>
+      </div>
+      <div class="field-group" id="ir-quality-group">
+        <label class="field-label" for="ir-quality">Quality (0.1 – 1.0)</label>
+        <div class="input-wrap">
+          <input id="ir-quality" type="number" min="0.1" max="1" step="0.05" value="0.9" class="field-input" />
+        </div>
+      </div>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" id="ir-submit" class="btn btn-primary">Resize Image</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Resize Result">
+    <div id="ir-empty" class="result-empty">Upload an image, set dimensions, and click Resize Image. Runs 100% locally in your browser.</div>
+    <div id="ir-results" hidden>
+      <div class="result-rows">
+        <div class="result-row"><span class="result-row-label">Original Dimensions</span><span id="ir-orig-dim" class="result-row-value">—</span></div>
+        <div class="result-row"><span class="result-row-label">Resized Dimensions</span><span id="ir-new-dim" class="result-row-value">—</span></div>
+        <div class="result-row"><span class="result-row-label">Original Size</span><span id="ir-orig-size" class="result-row-value">0 KB</span></div>
+        <div class="result-row"><span class="result-row-label">Output Size</span><span id="ir-new-size" class="result-row-value">0 KB</span></div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:12px 0;">
+        <div>
+          <div class="text-secondary" style="font-size:0.75rem;margin-bottom:4px;">Before</div>
+          <img id="ir-prev-orig" alt="Original preview" style="width:100%;max-height:160px;object-fit:contain;border:1px solid var(--color-border);border-radius:var(--radius-sm);" />
+        </div>
+        <div>
+          <div class="text-secondary" style="font-size:0.75rem;margin-bottom:4px;">After</div>
+          <img id="ir-prev-new" alt="Resized preview" style="width:100%;max-height:160px;object-fit:contain;border:1px solid var(--color-border);border-radius:var(--radius-sm);" />
+        </div>
+      </div>
+
+      <div class="calc-actions">
+        <a id="ir-download" class="btn btn-primary" download="resized.jpg">Download Resized Image</a>
+        <button type="button" id="ir-download-all" class="btn btn-secondary" hidden>Download All</button>
+      </div>
+      <ul id="ir-batch-list" style="list-style:none;padding:0;margin:12px 0 0;display:grid;gap:8px;"></ul>
+    </div>
+  </section>
+</div>
+
+<script>
+  import {
+    computeResizedDimensions,
+    computePercentageDimensions,
+  } from '../../lib/calculators/image-resize.js';
+  import { resolveOutputMimeAndExt } from '../../lib/calculators/image-compress.js';
+
+  const root = document.getElementById('img-resize');
+  if (root) {
+    const form = root.querySelector('form');
+    const dropzone = document.getElementById('ir-dropzone');
+    const fileInput = document.getElementById('ir-file');
+    const widthInput = document.getElementById('ir-width');
+    const heightInput = document.getElementById('ir-height');
+    const aspectCheck = document.getElementById('ir-aspect');
+    const formatSelect = document.getElementById('ir-format');
+    const qualInput = document.getElementById('ir-quality');
+    const qualGroup = document.getElementById('ir-quality-group');
+    const submitBtn = document.getElementById('ir-submit');
+    const emptyEl = document.getElementById('ir-empty');
+    const resultsEl = document.getElementById('ir-results');
+    const errEl = document.getElementById('ir-err');
+    const dlLink = document.getElementById('ir-download');
+    const prevOrig = document.getElementById('ir-prev-orig');
+    const prevNew = document.getElementById('ir-prev-new');
+
+    let origW = 0;
+    let origH = 0;
+    let origUrl = '';
+    let newUrl = '';
+    const revokeUrls = () => {
+      if (origUrl) { URL.revokeObjectURL(origUrl); origUrl = ''; }
+      if (newUrl) { URL.revokeObjectURL(newUrl); newUrl = ''; }
+    };
+
+    formatSelect.addEventListener('change', () => {
+      qualGroup.hidden = formatSelect.value === 'image/png';
+    });
+
+    const loadSelectedFile = (file) => {
+      errEl.hidden = true;
+      if (!file) return;
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+        errEl.textContent = 'Unsupported file type. Choose PNG, JPEG, or WebP.';
+        errEl.hidden = false;
+        return;
+      }
+      revokeUrls();
+      origUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        origW = img.width;
+        origH = img.height;
+        widthInput.value = String(origW);
+        heightInput.value = String(origH);
+      };
+      img.onerror = () => {
+        errEl.textContent = 'Could not decode image.';
+        errEl.hidden = false;
+      };
+      img.src = origUrl;
+    };
+
+    fileInput.addEventListener('change', () => loadSelectedFile(fileInput.files?.[0]));
+    dropzone?.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.style.borderColor = 'var(--color-accent)'; });
+    dropzone?.addEventListener('dragleave', () => { dropzone.style.borderColor = 'var(--color-border)'; });
+    dropzone?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.style.borderColor = 'var(--color-border)';
+      if (e.dataTransfer?.files?.length) {
+        fileInput.files = e.dataTransfer.files;
+        loadSelectedFile(fileInput.files[0]);
+      }
+    });
+
+    widthInput.addEventListener('input', () => {
+      if (!aspectCheck.checked || !origW || !origH) return;
+      const d = computeResizedDimensions({ origW, origH, targetW: widthInput.value, maintainAspect: true, changedAxis: 'w' });
+      if (d) heightInput.value = String(d.height);
+    });
+
+    heightInput.addEventListener('input', () => {
+      if (!aspectCheck.checked || !origW || !origH) return;
+      const d = computeResizedDimensions({ origW, origH, targetH: heightInput.value, maintainAspect: true, changedAxis: 'h' });
+      if (d) widthInput.value = String(d.width);
+    });
+
+    root.querySelectorAll('.ir-pct').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!origW || !origH) return;
+        const d = computePercentageDimensions(origW, origH, Number(btn.getAttribute('data-pct')));
+        if (d) {
+          widthInput.value = String(d.width);
+          heightInput.value = String(d.height);
+        }
+      });
+    });
+
+    root.querySelectorAll('.ir-dim').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        aspectCheck.checked = false;
+        widthInput.value = btn.getAttribute('data-w') || '';
+        heightInput.value = btn.getAttribute('data-h') || '';
+      });
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file || !origW || !origH) {
+        errEl.textContent = 'Upload a PNG, JPEG, or WebP image first.';
+        errEl.hidden = false;
+        return;
+      }
+
+      const dims = computeResizedDimensions({
+        origW,
+        origH,
+        targetW: widthInput.value,
+        targetH: heightInput.value,
+        maintainAspect: false,
+      });
+      if (!dims) {
+        errEl.textContent = 'Enter valid width and height between 1 and 10000 px.';
+        errEl.hidden = false;
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Resizing...';
+
+      try {
+        const files = Array.from(fileInput.files || []);
+        const batchList = document.getElementById('ir-batch-list');
+        const dlAllBtn = document.getElementById('ir-download-all');
+        batchList.replaceChildren();
+        dlAllBtn.hidden = true;
+        const batchUrls = [];
+        const completed = [];
+
+        const requestedFormat = formatSelect.value;
+        const q = Math.min(1, Math.max(0.1, Number(qualInput.value) || 0.9));
+
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          submitBtn.textContent = files.length > 1 ? `Resizing ${i + 1}/${files.length}...` : 'Resizing...';
+          try {
+            const fUrl = URL.createObjectURL(f);
+            batchUrls.push(fUrl);
+            const img = await new Promise((resolve, reject) => {
+              const el = new Image();
+              el.onload = () => resolve(el);
+              el.onerror = () => reject(new Error(`Could not decode ${f.name}`));
+              el.src = fUrl;
+            });
+
+            const targetDims = aspectCheck.checked
+              ? computeResizedDimensions({ origW: img.width, origH: img.height, targetW: widthInput.value, maintainAspect: true, changedAxis: 'w' }) || dims
+              : dims;
+
+            const mime = requestedFormat === 'auto' ? f.type : requestedFormat;
+            const canvas = document.createElement('canvas');
+            canvas.width = targetDims.width;
+            canvas.height = targetDims.height;
+            const ctx = canvas.getContext('2d');
+            if (mime === 'image/jpeg') {
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, targetDims.width, targetDims.height);
+            }
+            ctx.drawImage(img, 0, 0, targetDims.width, targetDims.height);
+
+            const blob = await new Promise((resolve) =>
+              canvas.toBlob((b) => resolve(b), mime, mime === 'image/png' ? undefined : q)
+            );
+            if (!blob) throw new Error(`Resizing failed for ${f.name}`);
+
+            const { mime: outMime, ext, fellBack } = resolveOutputMimeAndExt(mime, blob.type);
+            const outUrl = URL.createObjectURL(blob);
+            batchUrls.push(outUrl);
+            completed.push({ name: `${f.name.replace(/\.[^.]+$/, '')}-resized.${ext}`, outUrl });
+
+            const li = document.createElement('li');
+            li.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:0.85rem;flex-wrap:wrap;';
+            const info = document.createElement('span');
+            info.textContent = `${f.name}: ${img.width}×${img.height} → ${targetDims.width}×${targetDims.height} px (${(blob.size / 1024).toFixed(1)} KB, ${ext.toUpperCase()})${fellBack ? ' [AVIF unsupported, fell back]' : ''}`;
+            const dl = document.createElement('a');
+            dl.className = 'btn btn-secondary';
+            dl.href = outUrl;
+            dl.download = `${f.name.replace(/\.[^.]+$/, '')}-resized.${ext}`;
+            dl.textContent = 'Download';
+            li.append(info, dl);
+            batchList.appendChild(li);
+
+            document.getElementById('ir-orig-dim').textContent = `${img.width} × ${img.height} px`;
+            document.getElementById('ir-new-dim').textContent = `${targetDims.width} × ${targetDims.height} px`;
+            document.getElementById('ir-orig-size').textContent = `${(f.size / 1024).toFixed(1)} KB`;
+            document.getElementById('ir-new-size').textContent = `${(blob.size / 1024).toFixed(1)} KB`;
+            prevOrig.src = fUrl;
+            prevNew.src = outUrl;
+            dlLink.href = outUrl;
+            dlLink.download = `${f.name.replace(/\.[^.]+$/, '')}-resized.${ext}`;
+          } catch (itemErr) {
+            const li = document.createElement('li');
+            li.style.cssText = 'padding:8px;border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:0.85rem;color:var(--color-error,#DC2626);';
+            li.textContent = `${f.name}: ${itemErr?.message || 'Failed'}`;
+            batchList.appendChild(li);
+          }
+        }
+
+        if (completed.length > 1) {
+          dlAllBtn.hidden = false;
+          dlAllBtn.onclick = () => {
+            completed.forEach((c) => {
+              const a = document.createElement('a');
+              a.href = c.outUrl;
+              a.download = c.name;
+              a.click();
+            });
+          };
+        }
+
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to resize image.';
+        errEl.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Resize Image';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+      origW = 0;
+      origH = 0;
+      revokeUrls();
+      qualGroup.hidden = false;
+    });
+  }
+</script>

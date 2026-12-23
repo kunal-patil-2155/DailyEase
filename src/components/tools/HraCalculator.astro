@@ -1,0 +1,138 @@
+---
+/**
+ * HRA Exemption Calculator (Tax Year 2026–27)
+ */
+---
+
+<div class="calc-layout" id="hra-calc">
+  <form class="card calc-form" novalidate>
+    <div class="field-row">
+      <div class="field-group">
+        <label class="field-label" for="hra-period">Input Period</label>
+        <select id="hra-period" class="field-select field-select-standalone">
+          <option value="annual" selected>Annual (₹ / year)</option>
+          <option value="monthly">Monthly (₹ / month)</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="hra-regime">Tax Regime</label>
+        <select id="hra-regime" class="field-select field-select-standalone">
+          <option value="old" selected>Old Regime (HRA Eligible)</option>
+          <option value="new">New Regime (Not Eligible)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="hra-city">City Classification</label>
+      <select id="hra-city" class="field-select field-select-standalone">
+        <option value="metro" selected>Metro (Delhi, Mumbai, Kolkata, Chennai, Hyderabad, Pune, Ahmedabad, Bengaluru — 50%)</option>
+        <option value="non-metro">Non-Metro (All other locations — 40%)</option>
+      </select>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="hra-basic">Basic Salary (₹)</label>
+      <input id="hra-basic" type="number" min="0" step="1000" value="600000" class="field-input" aria-describedby="hra-err" />
+    </div>
+
+    <div class="field-row">
+      <div class="field-group">
+        <label class="field-label" for="hra-da">Eligible DA (₹, if part of retirement benefits)</label>
+        <input id="hra-da" type="number" min="0" step="1000" value="0" class="field-input" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="hra-comm">Eligible Commission (₹, fixed % of turnover)</label>
+        <input id="hra-comm" type="number" min="0" step="1000" value="0" class="field-input" />
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field-group">
+        <label class="field-label" for="hra-received">Actual HRA Received (₹)</label>
+        <input id="hra-received" type="number" min="0" step="1000" value="240000" class="field-input" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="hra-rent">Actual Rent Paid (₹)</label>
+        <input id="hra-rent" type="number" min="0" step="1000" value="300000" class="field-input" />
+      </div>
+    </div>
+
+    <p id="hra-err" class="field-error" role="alert" hidden></p>
+
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Calculate HRA Exemption</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="HRA Exemption Result">
+    <div id="hra-empty" class="result-empty">Enter your salary, HRA received, and rent paid, then click Calculate HRA Exemption.</div>
+    <div id="hra-results" hidden>
+      <p id="hra-note" role="status" style="padding:10px 12px;margin-bottom:12px;border:1px solid var(--color-border);border-radius:var(--radius-md);font-weight:600;"></p>
+      <div class="result-rows">
+        <div class="result-row"><span class="result-row-label">Maximum Exempt HRA (Annual)</span><span id="hra-exempt" class="result-row-value">₹0</span></div>
+        <div class="result-row"><span class="result-row-label">Taxable HRA (Annual)</span><span id="hra-taxable" class="result-row-value">₹0</span></div>
+        <div class="result-row"><span class="result-row-label">1. Actual HRA Received</span><span id="hra-l1" class="result-row-value">₹0</span></div>
+        <div class="result-row"><span class="result-row-label">2. Rent Paid − 10% Eligible Salary</span><span id="hra-l2" class="result-row-value">₹0</span></div>
+        <div class="result-row"><span class="result-row-label">3. 50% / 40% of Eligible Salary</span><span id="hra-l3" class="result-row-value">₹0</span></div>
+      </div>
+      <p class="text-secondary" style="font-size:0.78rem;margin-top:12px;">
+        Estimate only, not tax-filing advice. HRA exemption is available only under the Optional Old Tax Regime.
+      </p>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { calculateHraExemption } from '../../lib/calculators/hra.js';
+
+  const root = document.getElementById('hra-calc');
+  if (root) {
+    const form = root.querySelector('form');
+    const errEl = document.getElementById('hra-err');
+    const emptyEl = document.getElementById('hra-empty');
+    const resultsEl = document.getElementById('hra-results');
+    const fmt = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const res = calculateHraExemption({
+        period: document.getElementById('hra-period').value,
+        regime: document.getElementById('hra-regime').value,
+        isMetro: document.getElementById('hra-city').value === 'metro',
+        basicSalary: document.getElementById('hra-basic').value,
+        da: document.getElementById('hra-da').value,
+        commission: document.getElementById('hra-comm').value,
+        hraReceived: document.getElementById('hra-received').value,
+        rentPaid: document.getElementById('hra-rent').value,
+      });
+
+      if (!res.ok) {
+        errEl.textContent = res.error;
+        errEl.hidden = false;
+        return;
+      }
+
+      document.getElementById('hra-exempt').textContent = fmt(res.exemptHra);
+      document.getElementById('hra-taxable').textContent = fmt(res.taxableHra);
+      document.getElementById('hra-l1').textContent = fmt(res.limit1);
+      document.getElementById('hra-l2').textContent = fmt(res.limit2);
+      document.getElementById('hra-l3').textContent = fmt(res.limit3);
+      document.getElementById('hra-note').textContent =
+        res.regime === 'new'
+          ? 'HRA exemption is not available under the New Tax Regime (Exempt: ₹0).'
+          : `Limiting factor: ${res.limitingFactor}.`;
+
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    form.addEventListener('reset', () => {
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+  }
+</script>

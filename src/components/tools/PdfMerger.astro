@@ -1,0 +1,140 @@
+---
+/**
+ * Client-Side PDF Merger (pdf-lib, 100% Local)
+ */
+---
+
+<div class="calc-layout" id="pdf-merge">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="pm-files">Upload PDFs (2 or more)</label>
+      <input id="pm-files" type="file" accept="application/pdf" multiple class="field-input" aria-describedby="pm-err" />
+      <p id="pm-err" class="field-error" role="alert" hidden></p>
+    </div>
+
+    <ul id="pm-list" style="list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px;"></ul>
+
+    <div class="calc-actions">
+      <button type="submit" id="pm-submit" class="btn btn-primary">Merge PDFs</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Merged PDF Result">
+    <div id="pm-empty" class="result-empty">Select 2 or more PDFs, reorder if needed, and click Merge PDFs.</div>
+    <div id="pm-results" hidden>
+      <div class="result-rows">
+        <div class="result-row"><span class="result-row-label">Total Pages</span><span id="pm-pages" class="result-row-value">0</span></div>
+        <div class="result-row"><span class="result-row-label">Merged Size</span><span id="pm-size" class="result-row-value">0 KB</span></div>
+      </div>
+      <div class="calc-actions">
+        <a id="pm-download" class="btn btn-primary" download="merged.pdf">Download Merged PDF</a>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { loadPdfLib } from '../../lib/calculators/pdf-utils.js';
+  import { reorderItems, validatePdfOutput } from '../../lib/calculators/pdf-utils.js';
+
+  const root = document.getElementById('pdf-merge');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('pm-files');
+    const listEl = document.getElementById('pm-list');
+    const errEl = document.getElementById('pm-err');
+    const emptyEl = document.getElementById('pm-empty');
+    const resultsEl = document.getElementById('pm-results');
+    const dlLink = document.getElementById('pm-download');
+    const submitBtn = document.getElementById('pm-submit');
+
+    let files = [];
+    let outUrl = '';
+
+    const renderList = () => {
+      listEl.replaceChildren();
+      files.forEach((f, idx) => {
+        const li = document.createElement('li');
+        li.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:0.85rem;';
+        const name = document.createElement('span');
+        name.textContent = `${idx + 1}. ${f.name}`;
+        const btns = document.createElement('div');
+        btns.style.cssText = 'display:flex;gap:4px;';
+        if (idx > 0) {
+          const up = document.createElement('button');
+          up.type = 'button';
+          up.className = 'btn btn-ghost';
+          up.textContent = '↑';
+          up.setAttribute('aria-label', `Move ${f.name} up`);
+          up.onclick = () => { files = reorderItems(files, idx, idx - 1); renderList(); };
+          btns.appendChild(up);
+        }
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'btn btn-ghost';
+        rm.textContent = '×';
+        rm.setAttribute('aria-label', `Remove ${f.name}`);
+        rm.onclick = () => { files.splice(idx, 1); renderList(); };
+        btns.appendChild(rm);
+        li.append(name, btns);
+        listEl.appendChild(li);
+      });
+    };
+
+    fileInput.addEventListener('change', () => {
+      errEl.hidden = true;
+      files = Array.from(fileInput.files || []);
+      renderList();
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      if (files.length < 2) {
+        errEl.textContent = 'Select at least 2 PDF files to merge.';
+        errEl.hidden = false;
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Merging...';
+
+      try {
+        const { PDFDocument } = await loadPdfLib();
+        const merged = await PDFDocument.create();
+        for (const f of files) {
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          const src = await PDFDocument.load(bytes);
+          const copied = await merged.copyPages(src, src.getPageIndices());
+          copied.forEach((p) => merged.addPage(p));
+        }
+        const outBytes = await merged.save();
+        if (!validatePdfOutput(outBytes)) throw new Error('Merged PDF failed validation.');
+
+        if (outUrl) URL.revokeObjectURL(outUrl);
+        outUrl = URL.createObjectURL(new Blob([outBytes], { type: 'application/pdf' }));
+        dlLink.href = outUrl;
+        document.getElementById('pm-pages').textContent = String(merged.getPageCount());
+        document.getElementById('pm-size').textContent = `${(outBytes.length / 1024).toFixed(1)} KB`;
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to merge PDFs.';
+        errEl.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Merge PDFs';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      files = [];
+      renderList();
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+      if (outUrl) { URL.revokeObjectURL(outUrl); outUrl = ''; }
+    });
+  }
+</script>

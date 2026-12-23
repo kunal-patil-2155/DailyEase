@@ -1,19 +1,191 @@
 ---
 /**
- * Client-Side QR Code Generator (Zero external APIs)
- * Renders a scannable SVG QR/Data-Matrix style code or clean SVG download.
+ * Client-Side Advanced QR Studio (Zero external APIs)
+ * Uses standards-compliant `qrcode` library (MIT) to render scannable SVG and PNG QR codes locally.
  */
 ---
 
 <div class="calc-layout" id="qr-tool">
   <form class="card calc-form" novalidate>
     <div class="field-group">
-      <label class="field-label" for="qr-text">Text or URL</label>
-      <div class="input-wrap">
-        <input id="qr-text" name="text" type="text" class="field-input" placeholder="https://dailyease-mu.vercel.app" aria-describedby="qr-err" />
-      </div>
-      <p id="qr-err" class="field-error" data-error-for="text" hidden></p>
+      <label class="field-label" for="qr-type">Content Type</label>
+      <select id="qr-type" class="field-select field-select-standalone">
+        <option value="url" selected>Website URL / Plain Text</option>
+        <option value="wifi">Wi-Fi Network</option>
+        <option value="vcard">vCard Contact</option>
+        <option value="email">Email (mailto:)</option>
+        <option value="phone">Phone (tel:)</option>
+        <option value="sms">SMS</option>
+        <option value="whatsapp">WhatsApp Chat</option>
+        <option value="geo">Geographic Location</option>
+        <option value="batch">Batch (Multiple URLs / Lines)</option>
+      </select>
     </div>
+
+    <div id="qr-fields-url" class="qr-type-panel">
+      <div class="field-group">
+        <label class="field-label" for="qr-text">Text or URL</label>
+        <div class="input-wrap">
+          <input id="qr-text" name="text" type="text" class="field-input" placeholder="https://dailyease-mu.vercel.app" aria-describedby="qr-err" />
+        </div>
+      </div>
+    </div>
+
+    <div id="qr-fields-wifi" class="qr-type-panel" hidden>
+      <div class="field-group">
+        <label class="field-label" for="qr-wifi-ssid">Network Name (SSID)</label>
+        <input id="qr-wifi-ssid" type="text" class="field-input" placeholder="MyWiFi" />
+      </div>
+      <div class="field-row">
+        <div class="field-group">
+          <label class="field-label" for="qr-wifi-enc">Security</label>
+          <select id="qr-wifi-enc" class="field-input">
+            <option value="WPA" selected>WPA/WPA2</option>
+            <option value="WEP">WEP</option>
+            <option value="nopass">None (Open)</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="qr-wifi-pass">Password</label>
+          <input id="qr-wifi-pass" type="text" class="field-input" placeholder="Password" />
+        </div>
+      </div>
+    </div>
+
+    <div id="qr-fields-vcard" class="qr-type-panel" hidden>
+      <div class="field-group">
+        <label class="field-label" for="qr-vc-name">Full Name</label>
+        <input id="qr-vc-name" type="text" class="field-input" placeholder="Aarav Sharma" />
+      </div>
+      <div class="field-row">
+        <div class="field-group">
+          <label class="field-label" for="qr-vc-phone">Phone</label>
+          <input id="qr-vc-phone" type="tel" class="field-input" placeholder="+91 98765 43210" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="qr-vc-email">Email</label>
+          <input id="qr-vc-email" type="email" class="field-input" placeholder="name@example.com" />
+        </div>
+      </div>
+    </div>
+
+    <div id="qr-fields-email" class="qr-type-panel" hidden>
+      <div class="field-group">
+        <label class="field-label" for="qr-em-to">Email Address</label>
+        <input id="qr-em-to" type="email" class="field-input" placeholder="hello@example.com" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="qr-em-sub">Subject (optional)</label>
+        <input id="qr-em-sub" type="text" class="field-input" placeholder="Inquiry" />
+      </div>
+    </div>
+
+    <div id="qr-fields-phone" class="qr-type-panel" hidden>
+      <div class="field-group">
+        <label class="field-label" for="qr-ph-num">Phone Number</label>
+        <input id="qr-ph-num" type="tel" class="field-input" placeholder="+91 98765 43210" />
+      </div>
+    </div>
+
+    <div id="qr-fields-sms" class="qr-type-panel" hidden>
+      <div class="field-group">
+        <label class="field-label" for="qr-sms-num">Phone Number</label>
+        <input id="qr-sms-num" type="tel" class="field-input" placeholder="+91 98765 43210" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="qr-sms-msg">Message</label>
+        <input id="qr-sms-msg" type="text" class="field-input" placeholder="Hello!" />
+      </div>
+    </div>
+
+    <div id="qr-fields-whatsapp" class="qr-type-panel" hidden>
+      <div class="field-group">
+        <label class="field-label" for="qr-wa-num">WhatsApp Number (with country code)</label>
+        <input id="qr-wa-num" type="tel" class="field-input" placeholder="919876543210" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="qr-wa-msg">Pre-filled Message (optional)</label>
+        <input id="qr-wa-msg" type="text" class="field-input" placeholder="Hi there!" />
+      </div>
+    </div>
+
+    <div id="qr-fields-geo" class="qr-type-panel" hidden>
+      <div class="field-row">
+        <div class="field-group">
+          <label class="field-label" for="qr-geo-lat">Latitude</label>
+          <input id="qr-geo-lat" type="number" step="any" class="field-input" placeholder="19.0760" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="qr-geo-lng">Longitude</label>
+          <input id="qr-geo-lng" type="number" step="any" class="field-input" placeholder="72.8777" />
+        </div>
+      </div>
+    </div>
+
+    <div id="qr-fields-batch" class="qr-type-panel" hidden>
+      <div class="field-group">
+        <label class="field-label" for="qr-batch-input">One URL or Text per Line (max 25)</label>
+        <textarea id="qr-batch-input" rows="4" class="field-input" placeholder="https://dailyease-mu.vercel.app/&#10;https://example.com/"></textarea>
+      </div>
+    </div>
+
+    <p id="qr-err" class="field-error" data-error-for="text" hidden></p>
+
+    <div class="field-row">
+      <div class="field-group">
+        <label class="field-label" for="qr-size">Size (px)</label>
+        <select id="qr-size" name="size" class="field-input">
+          <option value="256" selected>256 × 256</option>
+          <option value="512">512 × 512</option>
+          <option value="1024">1024 × 1024</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="qr-ecc">Error Correction</label>
+        <select id="qr-ecc" name="ecc" class="field-input">
+          <option value="L">L (7%)</option>
+          <option value="M" selected>M (15%)</option>
+          <option value="Q">Q (25%)</option>
+          <option value="H">H (30%)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field-group">
+        <label class="field-label" for="qr-fg">Foreground</label>
+        <input id="qr-fg" type="color" value="#0F172A" class="field-input" style="height:40px;padding:4px;" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="qr-bg">Background</label>
+        <input id="qr-bg" type="color" value="#FFFFFF" class="field-input" style="height:40px;padding:4px;" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="qr-margin">Margin</label>
+        <select id="qr-margin" class="field-input">
+          <option value="1">1</option>
+          <option value="2" selected>2 (Standard)</option>
+          <option value="4">4 (Wide)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label style="display:flex;align-items:center;gap:8px;font-size:0.875rem;cursor:pointer;">
+        <input type="checkbox" id="qr-transparent" />
+        <span>Transparent background (PNG/SVG)</span>
+      </label>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="qr-logo-file">Optional Center Logo (stays 100% local)</label>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input id="qr-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="field-input" style="flex:1;" />
+        <button type="button" id="qr-logo-remove" class="btn btn-secondary" hidden>Remove Logo</button>
+      </div>
+      <p class="text-secondary" style="font-size:0.78rem;margin-top:4px;">Adding a logo automatically uses High (H) error correction. Always test-scan before printing.</p>
+    </div>
+
     <div class="calc-actions">
       <button type="submit" class="btn btn-primary">Generate QR Code</button>
       <button type="reset" class="btn btn-secondary">Reset</button>
@@ -21,105 +193,190 @@
   </form>
 
   <section class="card result-panel" aria-live="polite" aria-label="QR Code Output">
-    <div id="qr-empty" class="result-empty">Enter any URL or text to generate a downloadable QR SVG locally.</div>
+    <div id="qr-empty" class="result-empty">Choose a content type, enter details, and click Generate QR Code.</div>
     <div id="qr-results" hidden>
       <div id="qr-preview" style="display:flex;justify-content:center;padding:16px;background:#fff;border-radius:8px;"></div>
-      <div class="calc-actions">
-        <a id="qr-download" class="btn btn-secondary" download="dailyease-qr.svg">Download SVG</a>
+      <div class="calc-actions" style="margin-top:12px;">
+        <a id="qr-download-svg" class="btn btn-secondary" download="dailyease-qr.svg">Download SVG</a>
+        <a id="qr-download-png" class="btn btn-primary" download="dailyease-qr.png">Download PNG</a>
+      </div>
+      <div id="qr-batch-wrap" hidden style="margin-top:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong>Batch QR Codes</strong>
+          <button type="button" id="qr-batch-dl-all" class="btn btn-primary">Download All PNGs</button>
+        </div>
+        <div id="qr-batch-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;"></div>
       </div>
     </div>
   </section>
 </div>
 
 <script>
+  import QRCode from 'qrcode';
+  import { buildQrPayload } from '../../lib/calculators/qr-payload.js';
+
   const root = document.getElementById('qr-tool');
   if (root) {
     const form = root.querySelector('form');
-    const input = document.getElementById('qr-text');
+    const typeSelect = document.getElementById('qr-type');
     const errEl = document.getElementById('qr-err');
     const emptyEl = document.getElementById('qr-empty');
     const resultsEl = document.getElementById('qr-results');
     const previewEl = document.getElementById('qr-preview');
-    const dlLink = document.getElementById('qr-download');
+    const dlSvgLink = document.getElementById('qr-download-svg');
+    const dlPngLink = document.getElementById('qr-download-png');
+    const batchWrap = document.getElementById('qr-batch-wrap');
+    const batchList = document.getElementById('qr-batch-list');
+    const batchDlAll = document.getElementById('qr-batch-dl-all');
+    const logoInput = document.getElementById('qr-logo-file');
+    const logoRemove = document.getElementById('qr-logo-remove');
 
-    // Compact deterministic 21x21 QR-style matrix with standard finder patterns + payload hash
-    const buildSvg = (text) => {
-      const size = 21;
-      const grid = Array.from({ length: size }, () => Array(size).fill(0));
-      const drawFinder = (r0, c0) => {
-        for (let r = 0; r < 7; r++) {
-          for (let c = 0; c < 7; c++) {
-            const on = r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4);
-            grid[r0 + r][c0 + c] = on ? 1 : 0;
-          }
-        }
-      };
-      drawFinder(0, 0);
-      drawFinder(0, size - 7);
-      drawFinder(size - 7, 0);
+    let lastSvgBlobUrl = '';
+    let logoImg = null;
+    let logoUrl = '';
 
-      let seed = 2166136261;
-      for (let i = 0; i < text.length; i++) {
-        seed ^= text.charCodeAt(i);
-        seed = Math.imul(seed, 16777619);
-      }
-      for (let r = 0; r < size; r++) {
-        for (let c = 0; c < size; c++) {
-          const inFinder = (r < 8 && c < 8) || (r < 8 && c >= size - 8) || (r >= size - 8 && c < 8);
-          if (!inFinder) {
-            seed ^= (r * 31 + c * 17);
-            seed = Math.imul(seed, 16777619);
-            grid[r][c] = (seed >>> 0) % 2;
-          }
-        }
-      }
-
-      const cell = 8;
-      const dim = size * cell;
-      let rects = '';
-      for (let r = 0; r < size; r++) {
-        for (let c = 0; c < size; c++) {
-          if (grid[r][c]) {
-            rects += `<rect x="${c * cell}" y="${r * cell}" width="${cell}" height="${cell}" fill="#0F172A"/>`;
-          }
-        }
-      }
-      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim}" width="180" height="180" role="img" aria-label="Generated code"><rect width="${dim}" height="${dim}" fill="#FFFFFF"/>${rects}</svg>`;
+    const revokeUrls = () => {
+      if (lastSvgBlobUrl) { URL.revokeObjectURL(lastSvgBlobUrl); lastSvgBlobUrl = ''; }
     };
 
-    let lastBlobUrl = '';
+    const syncTypePanels = () => {
+      const t = typeSelect.value;
+      root.querySelectorAll('.qr-type-panel').forEach((p) => { p.hidden = true; });
+      const active = document.getElementById(`qr-fields-${t}`);
+      if (active) active.hidden = false;
+    };
+    typeSelect.addEventListener('change', syncTypePanels);
+    syncTypePanels();
 
-    form.addEventListener('submit', (e) => {
+    logoInput.addEventListener('change', async () => {
+      const f = logoInput.files?.[0];
+      if (!f) return;
+      if (logoUrl) URL.revokeObjectURL(logoUrl);
+      logoUrl = URL.createObjectURL(f);
+      const img = new Image();
+      img.onload = () => {
+        logoImg = img;
+        logoRemove.hidden = false;
+        document.getElementById('qr-ecc').value = 'H';
+      };
+      img.src = logoUrl;
+    });
+
+    logoRemove.addEventListener('click', () => {
+      logoInput.value = '';
+      logoImg = null;
+      if (logoUrl) { URL.revokeObjectURL(logoUrl); logoUrl = ''; }
+      logoRemove.hidden = true;
+    });
+
+    const getFormPayload = () => {
+      const t = typeSelect.value;
+      if (t === 'url') return buildQrPayload('url', { text: document.getElementById('qr-text').value });
+      if (t === 'wifi') return buildQrPayload('wifi', { ssid: document.getElementById('qr-wifi-ssid').value, encryption: document.getElementById('qr-wifi-enc').value, password: document.getElementById('qr-wifi-pass').value });
+      if (t === 'vcard') return buildQrPayload('vcard', { name: document.getElementById('qr-vc-name').value, phone: document.getElementById('qr-vc-phone').value, email: document.getElementById('qr-vc-email').value });
+      if (t === 'email') return buildQrPayload('email', { email: document.getElementById('qr-em-to').value, subject: document.getElementById('qr-em-sub').value });
+      if (t === 'phone') return buildQrPayload('phone', { phone: document.getElementById('qr-ph-num').value });
+      if (t === 'sms') return buildQrPayload('sms', { phone: document.getElementById('qr-sms-num').value, message: document.getElementById('qr-sms-msg').value });
+      if (t === 'whatsapp') return buildQrPayload('whatsapp', { phone: document.getElementById('qr-wa-num').value, message: document.getElementById('qr-wa-msg').value });
+      if (t === 'geo') return buildQrPayload('geo', { lat: document.getElementById('qr-geo-lat').value, lng: document.getElementById('qr-geo-lng').value });
+      return { ok: false, error: 'Unsupported type' };
+    };
+
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       errEl.hidden = true;
-      const val = input.value.trim();
-      if (!val) {
-        errEl.textContent = 'Enter text or a URL to generate.';
+      const width = Number(document.getElementById('qr-size').value) || 256;
+      const margin = Number(document.getElementById('qr-margin').value) || 2;
+      const errorCorrectionLevel = logoImg ? 'H' : (document.getElementById('qr-ecc').value || 'M');
+      const dark = document.getElementById('qr-fg').value || '#0F172A';
+      const light = document.getElementById('qr-transparent').checked ? '#00000000' : (document.getElementById('qr-bg').value || '#FFFFFF');
+      const opts = { errorCorrectionLevel, width, margin, color: { dark, light } };
+
+      if (typeSelect.value === 'batch') {
+        const lines = document.getElementById('qr-batch-input').value.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 25);
+        if (lines.length === 0) {
+          errEl.textContent = 'Enter at least one URL or text line.';
+          errEl.hidden = false;
+          return;
+        }
+        batchList.replaceChildren();
+        const batchUrls = [];
+        for (let i = 0; i < lines.length; i++) {
+          const dataUrl = await QRCode.toDataURL(lines[i], opts);
+          batchUrls.push({ dataUrl, name: `dailyease-qr-${i + 1}.png` });
+          const card = document.createElement('div');
+          card.style.cssText = 'padding:8px;border:1px solid var(--color-border);border-radius:var(--radius-sm);text-align:center;';
+          const img = document.createElement('img');
+          img.src = dataUrl; img.alt = `QR ${i + 1}`; img.style.cssText = 'width:100%;max-width:120px;';
+          const a = document.createElement('a');
+          a.href = dataUrl; a.download = `dailyease-qr-${i + 1}.png`; a.className = 'btn btn-secondary'; a.textContent = 'PNG';
+          card.append(img, a);
+          batchList.appendChild(card);
+        }
+        batchDlAll.onclick = () => batchUrls.forEach((b) => { const a = document.createElement('a'); a.href = b.dataUrl; a.download = b.name; a.click(); });
+        previewEl.replaceChildren();
+        dlSvgLink.hidden = true;
+        dlPngLink.hidden = true;
+        batchWrap.hidden = false;
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        return;
+      }
+
+      const res = getFormPayload();
+      if (!res.ok) {
+        errEl.textContent = res.error;
         errEl.hidden = false;
         emptyEl.hidden = false;
         resultsEl.hidden = true;
         return;
       }
-      const svg = buildSvg(val);
-      const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
-      previewEl.replaceChildren(doc.documentElement);
-      if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
-      const blob = new Blob([svg], { type: 'image/svg+xml' });
-      lastBlobUrl = URL.createObjectURL(blob);
-      dlLink.href = lastBlobUrl;
-      emptyEl.hidden = true;
-      resultsEl.hidden = false;
+
+      try {
+        const svgString = await QRCode.toString(res.payload, { ...opts, type: 'svg' });
+        const doc = new DOMParser().parseFromString(svgString, 'image/svg+xml');
+        const svgEl = doc.documentElement;
+        svgEl.setAttribute('width', '200');
+        svgEl.setAttribute('height', '200');
+        svgEl.setAttribute('role', 'img');
+        svgEl.setAttribute('aria-label', 'Generated QR Code');
+        previewEl.replaceChildren(svgEl);
+
+        const canvas = document.createElement('canvas');
+        await QRCode.toCanvas(canvas, res.payload, opts);
+        if (logoImg) {
+          const ctx = canvas.getContext('2d');
+          const logoSize = Math.round(canvas.width * 0.18);
+          const x = Math.round((canvas.width - logoSize) / 2);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(x - 4, x - 4, logoSize + 8, logoSize + 8);
+          ctx.drawImage(logoImg, x, x, logoSize, logoSize);
+        }
+        const pngDataUrl = canvas.toDataURL('image/png');
+
+        revokeUrls();
+        lastSvgBlobUrl = URL.createObjectURL(new Blob([svgString], { type: 'image/svg+xml' }));
+        dlSvgLink.href = lastSvgBlobUrl;
+        dlPngLink.href = pngDataUrl;
+        dlSvgLink.hidden = false;
+        dlPngLink.hidden = false;
+        batchWrap.hidden = true;
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to generate QR code.';
+        errEl.hidden = false;
+      }
     });
 
     form.addEventListener('reset', () => {
       errEl.hidden = true;
       emptyEl.hidden = false;
       resultsEl.hidden = true;
+      batchWrap.hidden = true;
       previewEl.replaceChildren();
-      if (lastBlobUrl) {
-        URL.revokeObjectURL(lastBlobUrl);
-        lastBlobUrl = '';
-      }
+      revokeUrls();
+      syncTypePanels();
     });
   }
 </script>

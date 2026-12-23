@@ -1,0 +1,360 @@
+---
+import { EXAM_REQUIREMENTS } from '../../data/exam-requirements.js';
+---
+
+<div class="calc-layout" id="exam-studio" data-exams={JSON.stringify(EXAM_REQUIREMENTS)}>
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="es-exam">1. Select Examination</label>
+      <select id="es-exam" class="field-select field-select-standalone">
+        {EXAM_REQUIREMENTS.map((ex) => (
+          <option value={ex.id}>{ex.name}</option>
+        ))}
+      </select>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="es-doc">2. Document Type</label>
+      <select id="es-doc" class="field-select field-select-standalone">
+        <option value="photo">Passport Photograph</option>
+        <option value="signature">Signature</option>
+      </select>
+    </div>
+
+    <div id="es-spec-box" style="padding:10px 12px;margin-bottom:12px;border:1px solid var(--color-border);border-radius:var(--radius-md);font-size:0.85rem;"></div>
+
+    <div class="field-group">
+      <label class="field-label" for="es-file">3. Upload Image (PNG, JPEG, WebP)</label>
+      <input id="es-file" type="file" accept="image/png,image/jpeg,image/webp" class="field-input" aria-describedby="es-err" />
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="es-camera-btn" class="btn btn-secondary">Use Camera</button>
+      </div>
+      <div id="es-camera-box" hidden style="margin-top:10px;padding:10px;border:1px solid var(--color-border);border-radius:var(--radius-md);">
+        <video id="es-video" autoplay playsinline muted style="width:100%;max-height:240px;border-radius:var(--radius-sm);background:#000;"></video>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="es-capture-btn" class="btn btn-primary">Capture Photo</button>
+          <button type="button" id="es-cancel-cam-btn" class="btn btn-secondary">Cancel Camera</button>
+        </div>
+      </div>
+      <p id="es-err" class="field-error" role="alert" hidden></p>
+    </div>
+
+    <div class="field-row">
+      <div class="field-group">
+        <label class="field-label" for="es-fit">4. Framing Mode</label>
+        <select id="es-fit" class="field-select field-select-standalone">
+          <option value="cover" selected>Center Crop (Fill Frame)</option>
+          <option value="contain">Fit Inside (White Background)</option>
+        </select>
+      </div>
+      <div class="field-group" style="display:flex;align-items:flex-end;padding-bottom:6px;">
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.875rem;cursor:pointer;">
+          <input type="checkbox" id="es-sig-clean" />
+          <span>Signature High-Contrast Cleanup</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" id="es-submit" class="btn btn-primary">Prepare &amp; Validate</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Prepared Document">
+    <div id="es-empty" class="result-empty">Select an exam, upload or capture your photo/signature, and click Prepare &amp; Validate. All processing stays 100% local in your browser.</div>
+    <div id="es-results" hidden>
+      <p id="es-status" role="status" style="padding:8px 12px;margin-bottom:12px;border:1px solid var(--color-border);border-radius:var(--radius-md);font-size:0.875rem;"></p>
+      <div class="result-rows">
+        <div class="result-row"><span class="result-row-label">Output Dimensions</span><span id="es-dim" class="result-row-value">—</span></div>
+        <div class="result-row"><span class="result-row-label">Output Size</span><span id="es-size" class="result-row-value">—</span></div>
+        <div class="result-row"><span class="result-row-label">Format</span><span id="es-fmt" class="result-row-value">—</span></div>
+      </div>
+      <div style="margin:12px 0;">
+        <img id="es-preview" alt="Prepared document preview" style="max-width:100%;max-height:220px;object-fit:contain;border:1px solid var(--color-border);border-radius:var(--radius-sm);" />
+      </div>
+      <div class="calc-actions">
+        <a id="es-download" class="btn btn-primary" download="exam-document.jpg">Download Prepared Document</a>
+      </div>
+    </div>
+
+    <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--color-border);">
+      <h3 style="font-size:0.95rem;margin-bottom:8px;">Document Checklist</h3>
+      <ul id="es-checklist" style="list-style:none;padding:0;margin:0;display:grid;gap:6px;font-size:0.85rem;"></ul>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { validateExamDocument } from '../../lib/calculators/exam-doc.js';
+  import { parseTargetBytes } from '../../lib/calculators/image-compress.js';
+
+  const root = document.getElementById('exam-studio');
+  if (root) {
+    const exams = JSON.parse(root.dataset.exams || '[]');
+    const form = root.querySelector('form');
+    const examSelect = document.getElementById('es-exam');
+    const docSelect = document.getElementById('es-doc');
+    const specBox = document.getElementById('es-spec-box');
+    const fileInput = document.getElementById('es-file');
+    const fitSelect = document.getElementById('es-fit');
+    const sigCleanCheck = document.getElementById('es-sig-clean');
+    const errEl = document.getElementById('es-err');
+    const emptyEl = document.getElementById('es-empty');
+    const resultsEl = document.getElementById('es-results');
+    const statusEl = document.getElementById('es-status');
+    const previewImg = document.getElementById('es-preview');
+    const dlLink = document.getElementById('es-download');
+    const checklistEl = document.getElementById('es-checklist');
+    const submitBtn = document.getElementById('es-submit');
+
+    const camBtn = document.getElementById('es-camera-btn');
+    const camBox = document.getElementById('es-camera-box');
+    const videoEl = document.getElementById('es-video');
+    const captureBtn = document.getElementById('es-capture-btn');
+    const cancelCamBtn = document.getElementById('es-cancel-cam-btn');
+
+    let origUrl = '';
+    let outUrl = '';
+    let capturedBlob = null;
+    let mediaStream = null;
+    const completedDocs = new Set();
+
+    const stopCamera = () => {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+      videoEl.srcObject = null;
+      camBox.hidden = true;
+    };
+
+    const getExam = () => exams.find((e) => e.id === examSelect.value) || exams[0];
+
+    const syncDocOptions = () => {
+      const ex = getExam();
+      const prev = docSelect.value;
+      docSelect.replaceChildren();
+      Object.entries(ex.documents).forEach(([key, d]) => {
+        const opt = document.createElement('option');
+        opt.value = key;
+        opt.textContent = d.label;
+        docSelect.appendChild(opt);
+      });
+      if (ex.documents[prev]) docSelect.value = prev;
+    };
+
+    const getSpec = () => {
+      const ex = getExam();
+      return { ex, spec: ex.documents[docSelect.value] || ex.documents.photo };
+    };
+
+    const renderSpecAndChecklist = () => {
+      const { ex, spec } = getSpec();
+      specBox.replaceChildren();
+
+      const header = document.createElement('div');
+      header.style.display = 'flex';
+      header.style.justifyContent = 'space-between';
+      header.style.alignItems = 'center';
+      header.style.gap = '8px';
+      header.style.flexWrap = 'wrap';
+
+      const title = document.createElement('strong');
+      title.textContent = `${ex.name} — ${spec.label}`;
+
+      const badge = document.createElement('span');
+      badge.textContent = ex.verificationStatus || 'VERIFIED';
+      badge.style.fontSize = '0.75rem';
+      badge.style.fontWeight = '600';
+      badge.style.padding = '2px 6px';
+      badge.style.borderRadius = '4px';
+      badge.style.border = '1px solid var(--color-border)';
+
+      header.append(title, badge);
+
+      const details = document.createElement('p');
+      details.style.margin = '4px 0';
+      details.textContent = `Size: ${spec.minKb}–${spec.maxKb} KB | Target: ${spec.targetWidth}×${spec.targetHeight} px | Format: JPEG`;
+
+      const note = document.createElement('p');
+      note.className = 'text-secondary';
+      note.style.margin = '4px 0 0';
+      note.textContent = `${spec.notes} (${ex.cycle || ''} • Last verified: ${ex.lastVerified}. ${ex.cycleNote}) `;
+
+      const srcLink = document.createElement('a');
+      srcLink.href = ex.sourceUrl;
+      srcLink.target = '_blank';
+      srcLink.rel = 'noopener noreferrer';
+      srcLink.textContent = 'Official Portal';
+      note.appendChild(srcLink);
+
+      specBox.append(header, details, note);
+
+      checklistEl.replaceChildren();
+      Object.entries(ex.documents).forEach(([key, d]) => {
+        const li = document.createElement('li');
+        const done = completedDocs.has(`${ex.id}:${key}`);
+        li.textContent = `${done ? '✓' : '○'} ${d.label} (${d.minKb}–${d.maxKb} KB)`;
+        checklistEl.appendChild(li);
+      });
+    };
+
+    examSelect.addEventListener('change', () => {
+      syncDocOptions();
+      renderSpecAndChecklist();
+    });
+    docSelect.addEventListener('change', renderSpecAndChecklist);
+    syncDocOptions();
+    renderSpecAndChecklist();
+
+    camBtn.addEventListener('click', async () => {
+      errEl.hidden = true;
+      if (!navigator.mediaDevices?.getUserMedia) {
+        errEl.textContent = 'Camera capture is not supported in this browser. Please use the file picker above.';
+        errEl.hidden = false;
+        return;
+      }
+      try {
+        stopCamera();
+        mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        videoEl.srcObject = mediaStream;
+        camBox.hidden = false;
+      } catch (err) {
+        errEl.textContent = 'Camera access denied or unavailable. Please allow camera permission or use the file picker.';
+        errEl.hidden = false;
+      }
+    });
+
+    captureBtn.addEventListener('click', async () => {
+      if (!videoEl.videoWidth || !videoEl.videoHeight) return;
+      const c = document.createElement('canvas');
+      c.width = videoEl.videoWidth;
+      c.height = videoEl.videoHeight;
+      c.getContext('2d').drawImage(videoEl, 0, 0);
+      capturedBlob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.95));
+      stopCamera();
+      errEl.hidden = true;
+    });
+
+    cancelCamBtn.addEventListener('click', stopCamera);
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files?.[0]) capturedBlob = null;
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const sourceFile = fileInput.files?.[0] || capturedBlob;
+      if (!sourceFile) {
+        errEl.textContent = 'Select a PNG, JPEG, or WebP image (or capture with camera) first.';
+        errEl.hidden = false;
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Preparing...';
+
+      try {
+        if (origUrl) URL.revokeObjectURL(origUrl);
+        if (outUrl) URL.revokeObjectURL(outUrl);
+        origUrl = URL.createObjectURL(sourceFile);
+
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Could not decode image.'));
+          el.src = origUrl;
+        });
+
+        const { ex, spec } = getSpec();
+        const maxBytes = parseTargetBytes(spec.maxKb, 'KB');
+        const canvas = document.createElement('canvas');
+        canvas.width = spec.targetWidth;
+        canvas.height = spec.targetHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const scale =
+          fitSelect.value === 'contain'
+            ? Math.min(canvas.width / img.width, canvas.height / img.height)
+            : Math.max(canvas.width / img.width, canvas.height / img.height);
+        const drawW = img.width * scale;
+        const drawH = img.height * scale;
+        const dx = (canvas.width - drawW) / 2;
+        const dy = (canvas.height - drawH) / 2;
+        ctx.drawImage(img, dx, dy, drawW, drawH);
+
+        if (sigCleanCheck.checked) {
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const d = imgData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            if (lum > 185) {
+              d[i] = d[i + 1] = d[i + 2] = 255;
+            } else {
+              d[i] = Math.max(0, d[i] - 35);
+              d[i + 1] = Math.max(0, d[i + 1] - 35);
+              d[i + 2] = Math.max(0, d[i + 2] - 35);
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+        }
+
+        let bestBlob = null;
+        for (const q of [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2]) {
+          const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', q));
+          if (!blob) continue;
+          bestBlob = blob;
+          if (blob.size <= maxBytes) break;
+        }
+        if (!bestBlob) throw new Error('Failed to encode JPEG in this browser.');
+
+        const check = validateExamDocument(
+          { width: canvas.width, height: canvas.height, sizeBytes: bestBlob.size, mime: bestBlob.type || 'image/jpeg' },
+          spec,
+        );
+
+        outUrl = URL.createObjectURL(bestBlob);
+        previewImg.src = outUrl;
+        dlLink.href = outUrl;
+        dlLink.download = `${ex.id}-${docSelect.value}.jpg`;
+
+        document.getElementById('es-dim').textContent = `${canvas.width} × ${canvas.height} px`;
+        document.getElementById('es-size').textContent = `${(bestBlob.size / 1024).toFixed(1)} KB`;
+        document.getElementById('es-fmt').textContent = 'JPEG';
+
+        if (check.ok) {
+          completedDocs.add(`${ex.id}:${docSelect.value}`);
+          renderSpecAndChecklist();
+          const liveNote = ex.livePhotoRequired ? ' Note: Live-photo capture may also be required on the portal.' : '';
+          statusEl.textContent = `File technically matches known size/dimension specs (${(bestBlob.size / 1024).toFixed(1)} KB, ${canvas.width}×${canvas.height} px). Photograph appearance is not officially verified and final ${ex.name} portal acceptance cannot be guaranteed.${liveNote}`;
+          statusEl.style.color = 'var(--color-success, #16A34A)';
+        } else {
+          statusEl.textContent = `Warning: ${check.issues.join(' ')}`;
+          statusEl.style.color = 'var(--color-error, #DC2626)';
+        }
+
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to prepare document.';
+        errEl.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Prepare & Validate';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+      capturedBlob = null;
+      stopCamera();
+      if (origUrl) { URL.revokeObjectURL(origUrl); origUrl = ''; }
+      if (outUrl) { URL.revokeObjectURL(outUrl); outUrl = ''; }
+    });
+  }
+</script>

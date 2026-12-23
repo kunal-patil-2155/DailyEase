@@ -1,0 +1,109 @@
+---
+/**
+ * Client-Side PDF Compressor (pdf-lib object-stream optimization, 100% Local)
+ */
+---
+
+<div class="calc-layout" id="pdf-comp">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="pc-file">Upload PDF</label>
+      <input id="pc-file" type="file" accept="application/pdf" class="field-input" aria-describedby="pc-err" />
+      <p id="pc-err" class="field-error" role="alert" hidden></p>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" id="pc-submit" class="btn btn-primary">Optimize PDF</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="PDF Compression Result">
+    <div id="pc-empty" class="result-empty">Select a PDF to optimize object streams locally in your browser.</div>
+    <div id="pc-results" hidden>
+      <p id="pc-status" role="status" style="padding:8px 12px;margin-bottom:12px;border:1px solid var(--color-border);border-radius:var(--radius-md);font-size:0.875rem;"></p>
+      <div class="result-rows">
+        <div class="result-row"><span class="result-row-label">Original Size</span><span id="pc-orig" class="result-row-value">0 KB</span></div>
+        <div class="result-row"><span class="result-row-label">Output Size</span><span id="pc-new" class="result-row-value">0 KB</span></div>
+        <div class="result-row"><span class="result-row-label">Saved</span><span id="pc-save" class="result-row-value">0%</span></div>
+      </div>
+      <div class="calc-actions">
+        <a id="pc-download" class="btn btn-primary" download="optimized.pdf">Download PDF</a>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { loadPdfLib } from '../../lib/calculators/pdf-utils.js';
+  import { calculateSavings } from '../../lib/calculators/image-compress.js';
+  import { validatePdfOutput } from '../../lib/calculators/pdf-utils.js';
+
+  const root = document.getElementById('pdf-comp');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('pc-file');
+    const errEl = document.getElementById('pc-err');
+    const emptyEl = document.getElementById('pc-empty');
+    const resultsEl = document.getElementById('pc-results');
+    const statusEl = document.getElementById('pc-status');
+    const dlLink = document.getElementById('pc-download');
+    const submitBtn = document.getElementById('pc-submit');
+    let outUrl = '';
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) {
+        errEl.textContent = 'Select a PDF file first.';
+        errEl.hidden = false;
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Optimizing...';
+
+      try {
+        const { PDFDocument } = await loadPdfLib();
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const pdf = await PDFDocument.load(bytes, { ignoreEncryption: false });
+        const outBytes = await pdf.save({ useObjectStreams: true });
+        if (!validatePdfOutput(outBytes)) throw new Error('Output PDF validation failed.');
+
+        const { savedPercent } = calculateSavings(file.size, outBytes.length);
+        document.getElementById('pc-orig').textContent = `${(file.size / 1024).toFixed(1)} KB`;
+        document.getElementById('pc-new').textContent = `${(outBytes.length / 1024).toFixed(1)} KB`;
+        document.getElementById('pc-save').textContent = `${savedPercent}%`;
+
+        if (outUrl) URL.revokeObjectURL(outUrl);
+        outUrl = URL.createObjectURL(new Blob([outBytes], { type: 'application/pdf' }));
+        dlLink.href = outUrl;
+
+        if (outBytes.length >= file.size) {
+          statusEl.textContent = 'This PDF is already compact; lossless object-stream rewrite did not reduce its size.';
+          statusEl.style.color = 'var(--color-text-secondary)';
+        } else {
+          statusEl.textContent = `Reduced by ${savedPercent}% without re-rasterizing text or vector graphics.`;
+          statusEl.style.color = 'var(--color-success, #16A34A)';
+        }
+
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to process this PDF.';
+        errEl.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Optimize PDF';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+      if (outUrl) { URL.revokeObjectURL(outUrl); outUrl = ''; }
+    });
+  }
+</script>
