@@ -105,6 +105,7 @@
 
 <script>
   import { parseTargetBytes, computeScaledDimensions, calculateSavings, isTargetMet } from '../../lib/calculators/image-compress.js';
+  import { validateImageFile } from '../../lib/calculators/file-safety.js';
 
   const root = document.getElementById('img-comp');
   if (root) {
@@ -160,9 +161,10 @@
         errEl.textContent = `HEIC/HEIF (${heic.name}) is not natively supported for decoding in this browser. Please convert to JPEG, PNG, or WebP first.`;
         errEl.hidden = false;
       }
-      const valid = list.filter((f) => /^image\/(png|jpeg|webp|avif)$/i.test(f.type));
+      const valid = list.filter((f) => validateImageFile(f).ok);
       if (valid.length === 0 && !heic) {
-        errEl.textContent = 'Select valid PNG, JPEG, WebP, or AVIF image files.';
+        const firstErr = list[0] ? validateImageFile(list[0]).error : 'Select valid PNG, JPEG, WebP, or AVIF image files.';
+        errEl.textContent = firstErr || 'Select valid PNG, JPEG, WebP, or AVIF image files.';
         errEl.hidden = false;
         return;
       }

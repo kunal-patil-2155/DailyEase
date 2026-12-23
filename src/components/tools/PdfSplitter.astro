@@ -50,6 +50,7 @@
 
 <script>
   import { loadPdfLib, loadPdfJs, parsePageRanges, reorderItems, rotatePageAngle, validatePdfOutput } from '../../lib/calculators/pdf-utils.js';
+  import { validatePdfFile, validatePdfPageCount } from '../../lib/calculators/file-safety.js';
 
   const root = document.getElementById('pdf-split');
   if (root) {
@@ -159,11 +160,25 @@
       orgBox.hidden = true;
       const file = fileInput.files?.[0];
       if (!file) return;
+      const fileCheck = validatePdfFile(file);
+      if (!fileCheck.ok) {
+        errEl.textContent = fileCheck.error;
+        errEl.hidden = false;
+        return;
+      }
       try {
         const { PDFDocument } = await loadPdfLib();
         const bytes = new Uint8Array(await file.arrayBuffer());
         loadedPdf = await PDFDocument.load(bytes);
         totalPages = loadedPdf.getPageCount();
+        const pageCheck = validatePdfPageCount(totalPages);
+        if (!pageCheck.ok) {
+          loadedPdf = null;
+          totalPages = 0;
+          errEl.textContent = pageCheck.error;
+          errEl.hidden = false;
+          return;
+        }
         infoEl.textContent = `Loaded PDF with ${totalPages} page(s).`;
         orgPages = Array.from({ length: totalPages }, (_, index) => ({ index, rot: 0, deleted: false, thumbUrl: '' }));
         orgBox.hidden = false;
