@@ -67,3 +67,10 @@ test('Tax Year 2026-27: Surcharge marginal relief at ₹50L, ₹1Cr, ₹2Cr, and
   const r5cr = compareIncomeTax2026({ salary: 0, otherIncome: 50010000, isSalaried: false });
   assert.ok(r5cr.oldRegime.surchargeMarginalRelief > 0, 'Expected Old Regime surcharge marginal relief at ₹5.001Cr');
 });
+
+test('Tax Year 2026-27: rejects deductions exceeding statutory limits', () => {
+  assert.equal(compareIncomeTax2026({ salary: 1500000, sec80c: 200000 }).ok, false);
+  assert.equal(compareIncomeTax2026({ salary: 1500000, sec80d: 120000 }).ok, false);
+  assert.equal(compareIncomeTax2026({ salary: 1500000, homeLoanInterest: 250000 }).ok, false);
+  assert.equal(compareIncomeTax2026({ salary: 1500000, nps80ccd1b: 60000 }).ok, false);
+});

@@ -64,7 +64,7 @@ export const FORMULA_CONFIGS = {
   },
   'salary-calculator': {
     submitLabel: 'Estimate In-Hand Salary',
-    emptyText: 'Enter annual CTC and deduction percentages.',
+    emptyText: 'Enter annual CTC and deduction percentages. Estimates pre-tax in-hand salary only (excludes employer PF, gratuity, variable pay, and income tax).',
     fields: [
       { name: 'annualCtc', label: 'Annual CTC', type: 'number', prefix: '₹', placeholder: 'e.g. 1200000', min: '1' },
       { name: 'basicPercent', label: 'Basic Salary (% of CTC)', type: 'number', suffix: '%', defaultValue: '40', min: '10', max: '100' },

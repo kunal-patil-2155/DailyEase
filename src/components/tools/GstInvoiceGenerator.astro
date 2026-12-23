@@ -18,6 +18,10 @@
         <input id="gi-seller-gstin" type="text" placeholder="27AABCU9603R1ZM" class="field-input" />
       </div>
     </div>
+    <div class="field-group">
+      <label class="field-label" for="gi-seller-addr">Seller Address (optional)</label>
+      <input id="gi-seller-addr" type="text" placeholder="123 Business Park, Mumbai" class="field-input" />
+    </div>
     <div class="field-row">
       <div class="field-group">
         <label class="field-label" for="gi-seller-state">Seller State</label>
@@ -37,6 +41,10 @@
         <label class="field-label" for="gi-buyer-gstin">Buyer GSTIN (optional)</label>
         <input id="gi-buyer-gstin" type="text" placeholder="27AAACB1234F1Z5" class="field-input" />
       </div>
+    </div>
+    <div class="field-group">
+      <label class="field-label" for="gi-buyer-addr">Buyer Billing Address (optional)</label>
+      <input id="gi-buyer-addr" type="text" placeholder="456 Client Tower, Pune" class="field-input" />
     </div>
 
     <h3 style="font-size:0.95rem;margin:12px 0 8px;">2. Invoice Info</h3>
@@ -101,16 +109,26 @@
 
     const fmt = (n) => `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+    const clearResults = () => {
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+      if (outUrl) {
+        URL.revokeObjectURL(outUrl);
+        outUrl = '';
+      }
+      dlLink.removeAttribute('href');
+    };
+
     const addItemRow = (defaults = {}) => {
       const row = document.createElement('div');
       row.className = 'gi-item-row';
-      row.style.cssText = 'display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr auto;gap:6px;align-items:center;';
       row.innerHTML = `
-        <input type="text" class="field-input gi-desc" placeholder="Description" value="${defaults.description || 'Consulting Service'}" />
-        <input type="text" class="field-input gi-hsn" placeholder="HSN/SAC" value="${defaults.hsn || '998311'}" />
-        <input type="number" class="field-input gi-qty" min="1" value="${defaults.qty || 1}" />
-        <input type="number" class="field-input gi-price" min="0" step="0.01" value="${defaults.unitPrice || 10000}" />
-        <select class="field-input gi-rate">
+        <input type="text" class="field-input gi-desc" aria-label="Item description" placeholder="Description" value="${defaults.description || 'Consulting Service'}" />
+        <input type="text" class="field-input gi-hsn" aria-label="HSN or SAC code" placeholder="HSN/SAC" value="${defaults.hsn || '998311'}" />
+        <input type="number" class="field-input gi-qty" aria-label="Quantity" min="1" value="${defaults.qty || 1}" />
+        <input type="number" class="field-input gi-price" aria-label="Unit price" min="0" step="0.01" value="${defaults.unitPrice || 10000}" />
+        <input type="number" class="field-input gi-disc" aria-label="Discount" min="0" step="0.01" value="${defaults.discount || 0}" />
+        <select class="field-input gi-rate" aria-label="GST rate">
           <option value="0">0%</option>
           <option value="5">5%</option>
           <option value="12">12%</option>
@@ -120,22 +138,42 @@
         <button type="button" class="btn btn-ghost gi-rm" aria-label="Remove item">✕</button>
       `;
       row.querySelector('.gi-rm').onclick = () => {
-        if (itemsBox.children.length > 1) row.remove();
+        if (itemsBox.children.length > 1) {
+          row.remove();
+          clearResults();
+        }
       };
       itemsBox.appendChild(row);
     };
 
     addItemRow();
-    addBtn.addEventListener('click', () => addItemRow({ description: 'Additional Item', unitPrice: 1000 }));
+    addBtn.addEventListener('click', () => {
+      addItemRow({ description: 'Additional Item', unitPrice: 1000 });
+      clearResults();
+    });
+    form.addEventListener('input', clearResults);
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       errEl.hidden = true;
+      clearResults();
+
+      const sellerName = document.getElementById('gi-seller-name').value.trim();
+      const buyerName = document.getElementById('gi-buyer-name').value.trim();
+      const invNum = document.getElementById('gi-num').value.trim();
+      const invDate = document.getElementById('gi-date').value.trim();
+      if (!sellerName || !buyerName || !invNum || !invDate) {
+        errEl.textContent = 'Seller name, Buyer name, Invoice number, and Invoice date are required.';
+        errEl.hidden = false;
+        return;
+      }
+
       const items = Array.from(itemsBox.querySelectorAll('.gi-item-row')).map((r) => ({
         description: r.querySelector('.gi-desc').value,
         hsn: r.querySelector('.gi-hsn').value,
         qty: r.querySelector('.gi-qty').value,
         unitPrice: r.querySelector('.gi-price').value,
+        discount: r.querySelector('.gi-disc').value,
         gstRate: r.querySelector('.gi-rate').value,
       }));
 
@@ -164,31 +202,48 @@
         const { PDFDocument, StandardFonts } = await loadPdfLib();
         const pdf = await PDFDocument.create();
         const font = await pdf.embedFont(StandardFonts.Helvetica);
-        const page = pdf.addPage([595.28, 841.89]);
+        let page = pdf.addPage([595.28, 841.89]);
         let y = 790;
-        const draw = (txt, size = 10) => {
-          page.drawText(String(txt), { x: 45, y, size, font });
-          y -= size + 6;
+
+        const ensureSpace = (needed = 20) => {
+          if (y - needed < 50) {
+            page = pdf.addPage([595.28, 841.89]);
+            y = 790;
+          }
         };
-        draw('TAX INVOICE (DRAFT)', 16);
-        draw(`Invoice #: ${document.getElementById('gi-num').value}   Date: ${document.getElementById('gi-date').value}`);
-        draw(`Seller: ${document.getElementById('gi-seller-name').value} (${document.getElementById('gi-seller-state').value})`);
-        draw(`Buyer: ${document.getElementById('gi-buyer-name').value} | Place of Supply: ${document.getElementById('gi-pos').value}`);
+
+        const drawWrapped = (txt, size = 10) => {
+          const str = String(txt);
+          const maxChars = 88;
+          for (let i = 0; i < str.length; i += maxChars) {
+            ensureSpace(size + 6);
+            page.drawText(str.slice(i, i + maxChars), { x: 45, y, size, font });
+            y -= size + 6;
+          }
+        };
+
+        drawWrapped('TAX INVOICE (DRAFT)', 16);
+        drawWrapped(`Invoice #: ${invNum}   Date: ${invDate}`);
+        drawWrapped(`Seller: ${sellerName} (${document.getElementById('gi-seller-state').value})${res.sellerGstin ? ` | GSTIN: ${res.sellerGstin}` : ''}`);
+        const sellerAddr = document.getElementById('gi-seller-addr').value.trim();
+        if (sellerAddr) drawWrapped(`Seller Address: ${sellerAddr}`);
+        drawWrapped(`Buyer: ${buyerName} | Place of Supply: ${document.getElementById('gi-pos').value}${res.buyerGstin ? ` | GSTIN: ${res.buyerGstin}` : ''}`);
+        const buyerAddr = document.getElementById('gi-buyer-addr').value.trim();
+        if (buyerAddr) drawWrapped(`Buyer Address: ${buyerAddr}`);
         y -= 8;
         res.items.forEach((it, idx) => {
-          draw(`${idx + 1}. ${it.description} (HSN: ${it.hsn || '-'}) | Qty: ${it.qty} x ${it.unitPrice} | GST ${it.gstRate}% | Total: INR ${it.lineTotal.toFixed(2)}`);
+          drawWrapped(`${idx + 1}. ${it.description} (HSN: ${it.hsn || '-'}) | Qty: ${it.qty} x ${it.unitPrice}${it.discount ? ` - Disc ${it.discount}` : ''} | GST ${it.gstRate}% | Total: INR ${it.lineTotal.toFixed(2)}`);
         });
         y -= 8;
-        draw(`Taxable Subtotal: INR ${res.subtotal.toFixed(2)}`);
-        draw(`CGST: INR ${res.totalCgst.toFixed(2)} | SGST: INR ${res.totalSgst.toFixed(2)} | IGST: INR ${res.totalIgst.toFixed(2)}`);
-        draw(`Grand Total: INR ${res.grandTotal.toFixed(2)}`, 12);
+        drawWrapped(`Taxable Subtotal: INR ${res.subtotal.toFixed(2)}`);
+        drawWrapped(`CGST: INR ${res.totalCgst.toFixed(2)} | SGST: INR ${res.totalSgst.toFixed(2)} | IGST: INR ${res.totalIgst.toFixed(2)}`);
+        drawWrapped(`Grand Total: INR ${res.grandTotal.toFixed(2)}`, 12);
 
         const bytes = await pdf.save();
         if (!validatePdfOutput(bytes)) throw new Error('Generated PDF failed validation.');
-        if (outUrl) URL.revokeObjectURL(outUrl);
         outUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
         dlLink.href = outUrl;
-        dlLink.download = `${(document.getElementById('gi-num').value || 'gst-invoice').replace(/[^\w-]/g, '_')}.pdf`;
+        dlLink.download = `${invNum.replace(/[^\w-]/g, '_')}.pdf`;
       } catch (err) {
         errEl.textContent = err?.message || 'Unable to generate PDF.';
         errEl.hidden = false;
@@ -201,9 +256,25 @@
 
     form.addEventListener('reset', () => {
       errEl.hidden = true;
-      resultsEl.hidden = true;
-      emptyEl.hidden = false;
-      if (outUrl) { URL.revokeObjectURL(outUrl); outUrl = ''; }
+      clearResults();
     });
   }
 </script>
+
+<style>
+  #gst-inv :global(.gi-item-row) {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1fr 1fr 1fr auto;
+    gap: 6px;
+    align-items: center;
+  }
+
+  @media (max-width: 639px) {
+    #gst-inv :global(.gi-item-row) {
+      grid-template-columns: 1fr 1fr;
+    }
+    #gst-inv :global(.gi-item-row .gi-desc) {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

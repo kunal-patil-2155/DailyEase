@@ -5,6 +5,8 @@ const PRECACHE_URLS = [
   '/offline.html',
   '/manifest.webmanifest',
   '/favicon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
   '/category/money-finance/',
   '/category/student-life/',
   '/category/travel-vehicle/',
