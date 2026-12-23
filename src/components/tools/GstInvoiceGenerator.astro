@@ -1,0 +1,209 @@
+---
+/**
+ * Client-Side GST Invoice Generator (pdf-lib, 100% Local)
+ * Generates draft GST invoices locally; does not generate IRN or register e-invoices on IRP.
+ */
+---
+
+<div class="calc-layout" id="gst-inv">
+  <form class="card calc-form" novalidate>
+    <h3 style="font-size:0.95rem;margin-bottom:8px;">1. Seller &amp; Buyer Details</h3>
+    <div class="field-row">
+      <div class="field-group">
+        <label class="field-label" for="gi-seller-name">Seller / Business Name</label>
+        <input id="gi-seller-name" type="text" value="Acme Consulting" class="field-input" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="gi-seller-gstin">Seller GSTIN (optional)</label>
+        <input id="gi-seller-gstin" type="text" placeholder="27AABCU9603R1ZM" class="field-input" />
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field-group">
+        <label class="field-label" for="gi-seller-state">Seller State</label>
+        <input id="gi-seller-state" type="text" value="Maharashtra" class="field-input" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="gi-pos">Place of Supply (State)</label>
+        <input id="gi-pos" type="text" value="Maharashtra" class="field-input" />
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field-group">
+        <label class="field-label" for="gi-buyer-name">Buyer / Client Name</label>
+        <input id="gi-buyer-name" type="text" value="Client Technologies Pvt Ltd" class="field-input" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="gi-buyer-gstin">Buyer GSTIN (optional)</label>
+        <input id="gi-buyer-gstin" type="text" placeholder="27AAACB1234F1Z5" class="field-input" />
+      </div>
+    </div>
+
+    <h3 style="font-size:0.95rem;margin:12px 0 8px;">2. Invoice Info</h3>
+    <div class="field-row">
+      <div class="field-group">
+        <label class="field-label" for="gi-num">Invoice Number</label>
+        <input id="gi-num" type="text" value="INV-2026-001" class="field-input" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="gi-date">Invoice Date</label>
+        <input id="gi-date" type="date" value="2026-12-23" class="field-input" />
+      </div>
+    </div>
+
+    <h3 style="font-size:0.95rem;margin:12px 0 8px;">3. Line Items</h3>
+    <div id="gi-items" style="display:grid;gap:8px;margin-bottom:8px;"></div>
+    <button type="button" id="gi-add-item" class="btn btn-secondary" style="margin-bottom:12px;">+ Add Item</button>
+
+    <p id="gi-err" class="field-error" role="alert" hidden></p>
+
+    <div class="calc-actions">
+      <button type="submit" id="gi-submit" class="btn btn-primary">Generate Invoice &amp; PDF</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Invoice Summary">
+    <div id="gi-empty" class="result-empty">Fill in seller, buyer, and item details, then click Generate Invoice &amp; PDF.</div>
+    <div id="gi-results" hidden>
+      <p id="gi-supply-type" style="font-weight:600;margin-bottom:8px;"></p>
+      <div class="result-rows">
+        <div class="result-row"><span class="result-row-label">Taxable Subtotal</span><span id="gi-sub" class="result-row-value">₹0</span></div>
+        <div class="result-row"><span class="result-row-label">CGST</span><span id="gi-cgst" class="result-row-value">₹0</span></div>
+        <div class="result-row"><span class="result-row-label">SGST</span><span id="gi-sgst" class="result-row-value">₹0</span></div>
+        <div class="result-row"><span class="result-row-label">IGST</span><span id="gi-igst" class="result-row-value">₹0</span></div>
+        <div class="result-row"><span class="result-row-label">Grand Total (INR)</span><span id="gi-total" class="result-row-value">₹0</span></div>
+      </div>
+      <div class="calc-actions" style="margin-top:12px;">
+        <a id="gi-download" class="btn btn-primary" download="gst-invoice.pdf">Download PDF Invoice</a>
+      </div>
+      <p class="text-secondary" style="font-size:0.78rem;margin-top:10px;">
+        Draft invoice generated locally. This tool does not generate an IRN or register an e-invoice on an Invoice Registration Portal (IRP).
+      </p>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { calculateGstInvoice } from '../../lib/calculators/gst-invoice.js';
+  import { loadPdfLib, validatePdfOutput } from '../../lib/calculators/pdf-utils.js';
+
+  const root = document.getElementById('gst-inv');
+  if (root) {
+    const form = root.querySelector('form');
+    const itemsBox = document.getElementById('gi-items');
+    const addBtn = document.getElementById('gi-add-item');
+    const errEl = document.getElementById('gi-err');
+    const emptyEl = document.getElementById('gi-empty');
+    const resultsEl = document.getElementById('gi-results');
+    const dlLink = document.getElementById('gi-download');
+    let outUrl = '';
+
+    const fmt = (n) => `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    const addItemRow = (defaults = {}) => {
+      const row = document.createElement('div');
+      row.className = 'gi-item-row';
+      row.style.cssText = 'display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr auto;gap:6px;align-items:center;';
+      row.innerHTML = `
+        <input type="text" class="field-input gi-desc" placeholder="Description" value="${defaults.description || 'Consulting Service'}" />
+        <input type="text" class="field-input gi-hsn" placeholder="HSN/SAC" value="${defaults.hsn || '998311'}" />
+        <input type="number" class="field-input gi-qty" min="1" value="${defaults.qty || 1}" />
+        <input type="number" class="field-input gi-price" min="0" step="0.01" value="${defaults.unitPrice || 10000}" />
+        <select class="field-input gi-rate">
+          <option value="0">0%</option>
+          <option value="5">5%</option>
+          <option value="12">12%</option>
+          <option value="18" selected>18%</option>
+          <option value="28">28%</option>
+        </select>
+        <button type="button" class="btn btn-ghost gi-rm" aria-label="Remove item">✕</button>
+      `;
+      row.querySelector('.gi-rm').onclick = () => {
+        if (itemsBox.children.length > 1) row.remove();
+      };
+      itemsBox.appendChild(row);
+    };
+
+    addItemRow();
+    addBtn.addEventListener('click', () => addItemRow({ description: 'Additional Item', unitPrice: 1000 }));
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const items = Array.from(itemsBox.querySelectorAll('.gi-item-row')).map((r) => ({
+        description: r.querySelector('.gi-desc').value,
+        hsn: r.querySelector('.gi-hsn').value,
+        qty: r.querySelector('.gi-qty').value,
+        unitPrice: r.querySelector('.gi-price').value,
+        gstRate: r.querySelector('.gi-rate').value,
+      }));
+
+      const res = calculateGstInvoice({
+        sellerState: document.getElementById('gi-seller-state').value,
+        placeOfSupply: document.getElementById('gi-pos').value,
+        sellerGstin: document.getElementById('gi-seller-gstin').value,
+        buyerGstin: document.getElementById('gi-buyer-gstin').value,
+        items,
+      });
+
+      if (!res.ok) {
+        errEl.textContent = res.error;
+        errEl.hidden = false;
+        return;
+      }
+
+      document.getElementById('gi-supply-type').textContent = `Supply Type: ${res.supplyType}`;
+      document.getElementById('gi-sub').textContent = fmt(res.subtotal);
+      document.getElementById('gi-cgst').textContent = fmt(res.totalCgst);
+      document.getElementById('gi-sgst').textContent = fmt(res.totalSgst);
+      document.getElementById('gi-igst').textContent = fmt(res.totalIgst);
+      document.getElementById('gi-total').textContent = fmt(res.grandTotal);
+
+      try {
+        const { PDFDocument, StandardFonts } = await loadPdfLib();
+        const pdf = await PDFDocument.create();
+        const font = await pdf.embedFont(StandardFonts.Helvetica);
+        const page = pdf.addPage([595.28, 841.89]);
+        let y = 790;
+        const draw = (txt, size = 10) => {
+          page.drawText(String(txt), { x: 45, y, size, font });
+          y -= size + 6;
+        };
+        draw('TAX INVOICE (DRAFT)', 16);
+        draw(`Invoice #: ${document.getElementById('gi-num').value}   Date: ${document.getElementById('gi-date').value}`);
+        draw(`Seller: ${document.getElementById('gi-seller-name').value} (${document.getElementById('gi-seller-state').value})`);
+        draw(`Buyer: ${document.getElementById('gi-buyer-name').value} | Place of Supply: ${document.getElementById('gi-pos').value}`);
+        y -= 8;
+        res.items.forEach((it, idx) => {
+          draw(`${idx + 1}. ${it.description} (HSN: ${it.hsn || '-'}) | Qty: ${it.qty} x ${it.unitPrice} | GST ${it.gstRate}% | Total: INR ${it.lineTotal.toFixed(2)}`);
+        });
+        y -= 8;
+        draw(`Taxable Subtotal: INR ${res.subtotal.toFixed(2)}`);
+        draw(`CGST: INR ${res.totalCgst.toFixed(2)} | SGST: INR ${res.totalSgst.toFixed(2)} | IGST: INR ${res.totalIgst.toFixed(2)}`);
+        draw(`Grand Total: INR ${res.grandTotal.toFixed(2)}`, 12);
+
+        const bytes = await pdf.save();
+        if (!validatePdfOutput(bytes)) throw new Error('Generated PDF failed validation.');
+        if (outUrl) URL.revokeObjectURL(outUrl);
+        outUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        dlLink.href = outUrl;
+        dlLink.download = `${(document.getElementById('gi-num').value || 'gst-invoice').replace(/[^\w-]/g, '_')}.pdf`;
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to generate PDF.';
+        errEl.hidden = false;
+        return;
+      }
+
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    form.addEventListener('reset', () => {
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+      if (outUrl) { URL.revokeObjectURL(outUrl); outUrl = ''; }
+    });
+  }
+</script>

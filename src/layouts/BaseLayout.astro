@@ -87,6 +87,16 @@ const canonical = canonicalUrl || new URL(Astro.url.pathname, Astro.site).toStri
   </div>
   <script>
     const offlineBanner = document.getElementById('pwa-offline-banner');
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) return;
+      const trigger = document.querySelector('[data-search-open]');
+      if (trigger) {
+        e.preventDefault();
+        trigger.click();
+      }
+    });
     const syncOnline = () => {
       if (offlineBanner) offlineBanner.hidden = navigator.onLine;
     };

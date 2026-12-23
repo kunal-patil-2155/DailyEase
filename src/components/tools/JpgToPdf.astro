@@ -1,0 +1,190 @@
+---
+/**
+ * Client-Side JPG/PNG to PDF Converter (pdf-lib, 100% Local)
+ */
+---
+
+<div class="calc-layout" id="jpg-to-pdf">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="j2p-files">1. Upload Images (JPG, JPEG, PNG)</label>
+      <input id="j2p-files" type="file" accept="image/jpeg,image/png" multiple class="field-input" aria-describedby="j2p-err" />
+      <p id="j2p-err" class="field-error" role="alert" hidden></p>
+    </div>
+
+    <ul id="j2p-list" style="list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px;"></ul>
+
+    <div class="calc-row-inline">
+      <div class="field-group">
+        <label class="field-label" for="j2p-size">Page Size</label>
+        <select id="j2p-size" class="field-select field-select-standalone">
+          <option value="a4" selected>A4</option>
+          <option value="letter">Letter</option>
+          <option value="original">Original Image Size</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="j2p-orient">Orientation</label>
+        <select id="j2p-orient" class="field-select field-select-standalone">
+          <option value="portrait" selected>Portrait</option>
+          <option value="landscape">Landscape</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="j2p-margin">Margin (pt)</label>
+      <div class="input-wrap">
+        <input id="j2p-margin" type="number" min="0" max="100" step="4" value="24" class="field-input" />
+      </div>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" id="j2p-submit" class="btn btn-primary">Create PDF</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="PDF Result">
+    <div id="j2p-empty" class="result-empty">Select one or more JPG/PNG images and click Create PDF. Runs 100% locally in your browser.</div>
+    <div id="j2p-results" hidden>
+      <div class="result-rows">
+        <div class="result-row"><span class="result-row-label">Pages</span><span id="j2p-pages" class="result-row-value">0</span></div>
+        <div class="result-row"><span class="result-row-label">PDF Size</span><span id="j2p-out-size" class="result-row-value">0 KB</span></div>
+      </div>
+      <div class="calc-actions">
+        <a id="j2p-download" class="btn btn-primary" download="images.pdf">Download PDF</a>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { loadPdfLib } from '../../lib/calculators/pdf-utils.js';
+  import { reorderItems, validatePdfOutput } from '../../lib/calculators/pdf-utils.js';
+
+  const root = document.getElementById('jpg-to-pdf');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('j2p-files');
+    const listEl = document.getElementById('j2p-list');
+    const sizeSel = document.getElementById('j2p-size');
+    const orientSel = document.getElementById('j2p-orient');
+    const marginInput = document.getElementById('j2p-margin');
+    const errEl = document.getElementById('j2p-err');
+    const emptyEl = document.getElementById('j2p-empty');
+    const resultsEl = document.getElementById('j2p-results');
+    const dlLink = document.getElementById('j2p-download');
+    const submitBtn = document.getElementById('j2p-submit');
+
+    let files = [];
+    let outUrl = '';
+
+    const renderList = () => {
+      listEl.replaceChildren();
+      files.forEach((f, idx) => {
+        const li = document.createElement('li');
+        li.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:0.85rem;';
+        const name = document.createElement('span');
+        name.textContent = `${idx + 1}. ${f.name}`;
+        const btns = document.createElement('div');
+        btns.style.cssText = 'display:flex;gap:4px;';
+        if (idx > 0) {
+          const up = document.createElement('button');
+          up.type = 'button';
+          up.className = 'btn btn-ghost';
+          up.textContent = '↑';
+          up.setAttribute('aria-label', `Move ${f.name} up`);
+          up.onclick = () => { files = reorderItems(files, idx, idx - 1); renderList(); };
+          btns.appendChild(up);
+        }
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'btn btn-ghost';
+        rm.textContent = '×';
+        rm.setAttribute('aria-label', `Remove ${f.name}`);
+        rm.onclick = () => { files.splice(idx, 1); renderList(); };
+        btns.appendChild(rm);
+        li.append(name, btns);
+        listEl.appendChild(li);
+      });
+    };
+
+    fileInput.addEventListener('change', () => {
+      errEl.hidden = true;
+      files = Array.from(fileInput.files || []).filter((f) => ['image/jpeg', 'image/png'].includes(f.type));
+      renderList();
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      if (files.length === 0) {
+        errEl.textContent = 'Select at least one JPG or PNG image.';
+        errEl.hidden = false;
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Creating PDF...';
+
+      try {
+        const { PDFDocument, PageSizes } = await loadPdfLib();
+        const pdf = await PDFDocument.create();
+        const margin = Math.max(0, Math.min(100, Number(marginInput.value) || 0));
+
+        for (const f of files) {
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          const img = f.type === 'image/png' ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
+
+          let pw = img.width + margin * 2;
+          let ph = img.height + margin * 2;
+          if (sizeSel.value !== 'original') {
+            const base = sizeSel.value === 'letter' ? PageSizes.Letter : PageSizes.A4;
+            pw = orientSel.value === 'landscape' ? base[1] : base[0];
+            ph = orientSel.value === 'landscape' ? base[0] : base[1];
+          }
+
+          const page = pdf.addPage([pw, ph]);
+          const maxW = Math.max(1, pw - margin * 2);
+          const maxH = Math.max(1, ph - margin * 2);
+          const scale = Math.min(maxW / img.width, maxH / img.height);
+          const dw = img.width * scale;
+          const dh = img.height * scale;
+          page.drawImage(img, {
+            x: (pw - dw) / 2,
+            y: (ph - dh) / 2,
+            width: dw,
+            height: dh,
+          });
+        }
+
+        const outBytes = await pdf.save();
+        if (!validatePdfOutput(outBytes)) throw new Error('Generated PDF failed validation.');
+
+        if (outUrl) URL.revokeObjectURL(outUrl);
+        outUrl = URL.createObjectURL(new Blob([outBytes], { type: 'application/pdf' }));
+        dlLink.href = outUrl;
+        document.getElementById('j2p-pages').textContent = String(files.length);
+        document.getElementById('j2p-out-size').textContent = `${(outBytes.length / 1024).toFixed(1)} KB`;
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to create PDF.';
+        errEl.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Create PDF';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      files = [];
+      renderList();
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+      if (outUrl) { URL.revokeObjectURL(outUrl); outUrl = ''; }
+    });
+  }
+</script>

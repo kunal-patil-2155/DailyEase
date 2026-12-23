@@ -61,6 +61,75 @@ const sortedCategories = [...CATEGORIES].sort((a, b) => a.order - b.order);
     <AdSlot placement="home-between" format="responsive" />
   </div>
 
+  <section id="de-workspace-bar" class="section" aria-label="Your Workspace" style="padding-top:1.5rem;padding-bottom:1.5rem;">
+    <div class="container" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;">
+      <div class="card" style="padding:1rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <h2 style="font-size:1rem;margin:0;">Favorites</h2>
+        </div>
+        <div id="de-fav-list" style="display:flex;flex-wrap:wrap;gap:8px;font-size:0.875rem;"></div>
+      </div>
+      <div class="card" style="padding:1rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <h2 style="font-size:1rem;margin:0;">Recent Tools</h2>
+          <button type="button" id="de-clear-recent" class="btn btn-ghost" style="font-size:0.8rem;padding:2px 8px;">Clear History</button>
+        </div>
+        <div id="de-recent-list" style="display:flex;flex-wrap:wrap;gap:8px;font-size:0.875rem;"></div>
+      </div>
+    </div>
+  </section>
+  <script>
+    import { getFavoriteTools, toggleFavoriteTool, getRecentTools, clearRecentTools } from '../lib/utils/personalization.js';
+    const favList = document.getElementById('de-fav-list');
+    const recentList = document.getElementById('de-recent-list');
+    const clearBtn = document.getElementById('de-clear-recent');
+
+    const renderWorkspace = () => {
+      if (favList) {
+        const favs = getFavoriteTools();
+        favList.replaceChildren();
+        if (favs.length === 0) {
+          const empty = document.createElement('span');
+          empty.className = 'text-secondary';
+          empty.textContent = 'Star any tool to pin it here.';
+          favList.appendChild(empty);
+        } else {
+          favs.forEach((t) => {
+            const wrap = document.createElement('span');
+            wrap.style.cssText = 'display:inline-flex;align-items:center;gap:4px;border:1px solid var(--color-border);border-radius:var(--radius-sm);padding:4px 8px;';
+            const a = document.createElement('a');
+            a.href = t.url; a.textContent = t.name;
+            const rm = document.createElement('button');
+            rm.type = 'button'; rm.textContent = '✕'; rm.setAttribute('aria-label', `Remove ${t.name} from favorites`);
+            rm.style.cssText = 'background:none;border:none;cursor:pointer;padding:0 2px;color:var(--color-text-secondary);';
+            rm.onclick = () => { toggleFavoriteTool(t); renderWorkspace(); };
+            wrap.append(a, rm);
+            favList.appendChild(wrap);
+          });
+        }
+      }
+      if (recentList) {
+        const recents = getRecentTools();
+        recentList.replaceChildren();
+        if (recents.length === 0) {
+          const empty = document.createElement('span');
+          empty.className = 'text-secondary';
+          empty.textContent = 'Tools you open will appear here.';
+          recentList.appendChild(empty);
+        } else {
+          recents.forEach((t) => {
+            const a = document.createElement('a');
+            a.href = t.url; a.textContent = t.name;
+            a.style.cssText = 'border:1px solid var(--color-border);border-radius:var(--radius-sm);padding:4px 8px;';
+            recentList.appendChild(a);
+          });
+        }
+      }
+    };
+    renderWorkspace();
+    clearBtn?.addEventListener('click', () => { clearRecentTools(); renderWorkspace(); });
+  </script>
+
   <!-- Six Categories -->
   <section class="section categories-section">
     <div class="container">

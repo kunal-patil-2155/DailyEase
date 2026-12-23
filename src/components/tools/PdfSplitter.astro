@@ -1,0 +1,247 @@
+---
+/**
+ * Client-Side PDF Splitter (pdf-lib, 100% Local)
+ */
+---
+
+<div class="calc-layout" id="pdf-split">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="ps-file">Upload PDF</label>
+      <input id="ps-file" type="file" accept="application/pdf" class="field-input" aria-describedby="ps-err" />
+      <p id="ps-info" class="text-secondary" style="font-size:0.8rem;margin-top:4px;"></p>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="ps-ranges">Pages to Extract (e.g. 1, 3-5)</label>
+      <div class="input-wrap">
+        <input id="ps-ranges" type="text" placeholder="e.g. 1-2" class="field-input" />
+      </div>
+      <p id="ps-err" class="field-error" role="alert" hidden></p>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" id="ps-submit" class="btn btn-primary">Extract Pages</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Split PDF Result">
+    <div id="ps-empty" class="result-empty">Upload a PDF, enter page ranges, and click Extract Pages.</div>
+    <div id="ps-results" hidden>
+      <div class="result-rows">
+        <div class="result-row"><span class="result-row-label">Extracted Pages</span><span id="ps-pages" class="result-row-value">0</span></div>
+        <div class="result-row"><span class="result-row-label">Output Size</span><span id="ps-size" class="result-row-value">0 KB</span></div>
+      </div>
+      <div class="calc-actions">
+        <a id="ps-download" class="btn btn-primary" download="extracted.pdf">Download Extracted PDF</a>
+      </div>
+    </div>
+
+    <div id="ps-organizer" hidden style="margin-top:16px;padding-top:12px;border-top:1px solid var(--color-border);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <h3 style="font-size:0.95rem;margin:0;">Page Organizer (Reorder, Rotate, Delete)</h3>
+        <button type="button" id="ps-export-org" class="btn btn-primary">Export Organized PDF</button>
+      </div>
+      <div id="ps-org-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { loadPdfLib, loadPdfJs, parsePageRanges, reorderItems, rotatePageAngle, validatePdfOutput } from '../../lib/calculators/pdf-utils.js';
+
+  const root = document.getElementById('pdf-split');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('ps-file');
+    const infoEl = document.getElementById('ps-info');
+    const rangesInput = document.getElementById('ps-ranges');
+    const errEl = document.getElementById('ps-err');
+    const emptyEl = document.getElementById('ps-empty');
+    const resultsEl = document.getElementById('ps-results');
+    const dlLink = document.getElementById('ps-download');
+    const submitBtn = document.getElementById('ps-submit');
+
+    let loadedPdf = null;
+    let totalPages = 0;
+    let outUrl = '';
+    let orgPages = [];
+    const orgBox = document.getElementById('ps-organizer');
+    const orgList = document.getElementById('ps-org-list');
+    const exportOrgBtn = document.getElementById('ps-export-org');
+
+    const renderOrganizer = () => {
+      orgList.replaceChildren();
+      orgPages.forEach((p, pos) => {
+        const card = document.createElement('div');
+        card.style.cssText = `padding:8px;border:1px solid var(--color-border);border-radius:var(--radius-sm);text-align:center;opacity:${p.deleted ? '0.45' : '1'};`;
+        if (p.thumbUrl) {
+          const img = document.createElement('img');
+          img.src = p.thumbUrl;
+          img.alt = `Page ${p.index + 1}`;
+          img.style.cssText = `width:100%;height:110px;object-fit:contain;transform:rotate(${p.rot}deg);margin-bottom:6px;`;
+          card.appendChild(img);
+        }
+        const label = document.createElement('div');
+        label.style.cssText = 'font-size:0.78rem;font-weight:600;margin-bottom:6px;';
+        label.textContent = `Page ${p.index + 1}${p.rot ? ` (${p.rot}°)` : ''}${p.deleted ? ' [Deleted]' : ''}`;
+        const ctrls = document.createElement('div');
+        ctrls.style.cssText = 'display:flex;gap:4px;justify-content:center;flex-wrap:wrap;';
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button'; upBtn.className = 'btn btn-ghost'; upBtn.textContent = '↑';
+        upBtn.disabled = pos === 0;
+        upBtn.onclick = () => { orgPages = reorderItems(orgPages, pos, pos - 1); renderOrganizer(); };
+
+        const dnBtn = document.createElement('button');
+        dnBtn.type = 'button'; dnBtn.className = 'btn btn-ghost'; dnBtn.textContent = '↓';
+        dnBtn.disabled = pos === orgPages.length - 1;
+        dnBtn.onclick = () => { orgPages = reorderItems(orgPages, pos, pos + 1); renderOrganizer(); };
+
+        const rotBtn = document.createElement('button');
+        rotBtn.type = 'button'; rotBtn.className = 'btn btn-ghost'; rotBtn.textContent = '↻90°';
+        rotBtn.onclick = () => { p.rot = rotatePageAngle(p.rot, 90); renderOrganizer(); };
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button'; delBtn.className = 'btn btn-ghost'; delBtn.textContent = p.deleted ? 'Undo' : '✕';
+        delBtn.onclick = () => { p.deleted = !p.deleted; renderOrganizer(); };
+
+        ctrls.append(upBtn, dnBtn, rotBtn, delBtn);
+        card.append(label, ctrls);
+        orgList.appendChild(card);
+      });
+    };
+
+    exportOrgBtn.addEventListener('click', async () => {
+      errEl.hidden = true;
+      const active = orgPages.filter((p) => !p.deleted);
+      if (!loadedPdf || active.length === 0) {
+        errEl.textContent = 'Keep at least one page to export.';
+        errEl.hidden = false;
+        return;
+      }
+      exportOrgBtn.disabled = true;
+      exportOrgBtn.textContent = 'Exporting...';
+      try {
+        const { PDFDocument, degrees } = await loadPdfLib();
+        const out = await PDFDocument.create();
+        const copied = await out.copyPages(loadedPdf, active.map((p) => p.index));
+        copied.forEach((page, i) => {
+          if (active[i].rot) page.setRotation(degrees(active[i].rot));
+          out.addPage(page);
+        });
+        const outBytes = await out.save();
+        if (!validatePdfOutput(outBytes)) throw new Error('Organized PDF failed validation.');
+        if (outUrl) URL.revokeObjectURL(outUrl);
+        outUrl = URL.createObjectURL(new Blob([outBytes], { type: 'application/pdf' }));
+        dlLink.href = outUrl;
+        dlLink.download = 'organized.pdf';
+        document.getElementById('ps-pages').textContent = String(active.length);
+        document.getElementById('ps-size').textContent = `${(outBytes.length / 1024).toFixed(1)} KB`;
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to export organized PDF.';
+        errEl.hidden = false;
+      } finally {
+        exportOrgBtn.disabled = false;
+        exportOrgBtn.textContent = 'Export Organized PDF';
+      }
+    });
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      infoEl.textContent = '';
+      loadedPdf = null;
+      totalPages = 0;
+      orgPages = [];
+      orgBox.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      try {
+        const { PDFDocument } = await loadPdfLib();
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        loadedPdf = await PDFDocument.load(bytes);
+        totalPages = loadedPdf.getPageCount();
+        infoEl.textContent = `Loaded PDF with ${totalPages} page(s).`;
+        orgPages = Array.from({ length: totalPages }, (_, index) => ({ index, rot: 0, deleted: false, thumbUrl: '' }));
+        orgBox.hidden = false;
+        renderOrganizer();
+
+        try {
+          const pdfjsLib = await loadPdfJs();
+          const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
+          const limit = Math.min(doc.numPages, 20);
+          for (let i = 1; i <= limit; i++) {
+            const page = await doc.getPage(i);
+            const vp = page.getViewport({ scale: 0.35 });
+            const c = document.createElement('canvas');
+            c.width = vp.width;
+            c.height = vp.height;
+            await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+            orgPages[i - 1].thumbUrl = c.toDataURL('image/jpeg', 0.7);
+          }
+          renderOrganizer();
+        } catch {
+          // Thumbnails are optional; organizer controls still work without them
+        }
+      } catch {
+        errEl.textContent = 'Could not read PDF file.';
+        errEl.hidden = false;
+      }
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      if (!loadedPdf || !totalPages) {
+        errEl.textContent = 'Upload a valid PDF file first.';
+        errEl.hidden = false;
+        return;
+      }
+      const indices = parsePageRanges(rangesInput.value, totalPages);
+      if (!indices || indices.length === 0) {
+        errEl.textContent = `Enter valid page numbers between 1 and ${totalPages} (e.g. 1, 3-5).`;
+        errEl.hidden = false;
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Extracting...';
+
+      try {
+        const { PDFDocument } = await loadPdfLib();
+        const out = await PDFDocument.create();
+        const copied = await out.copyPages(loadedPdf, indices);
+        copied.forEach((p) => out.addPage(p));
+        const outBytes = await out.save();
+        if (!validatePdfOutput(outBytes)) throw new Error('Extracted PDF failed validation.');
+
+        if (outUrl) URL.revokeObjectURL(outUrl);
+        outUrl = URL.createObjectURL(new Blob([outBytes], { type: 'application/pdf' }));
+        dlLink.href = outUrl;
+        document.getElementById('ps-pages').textContent = String(indices.length);
+        document.getElementById('ps-size').textContent = `${(outBytes.length / 1024).toFixed(1)} KB`;
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to extract pages.';
+        errEl.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Extract Pages';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      loadedPdf = null;
+      totalPages = 0;
+      infoEl.textContent = '';
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+      if (outUrl) { URL.revokeObjectURL(outUrl); outUrl = ''; }
+    });
+  }
+</script>

@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  parsePageRanges,
+  reorderItems,
+  validatePdfOutput,
+} from '../../src/lib/calculators/pdf-utils.js';
+
+test('PDF Utils: parses valid 1-based page ranges into 0-based indices', () => {
+  assert.deepEqual(parsePageRanges('1, 3-5', 6), [0, 2, 3, 4]);
+  assert.deepEqual(parsePageRanges('2', 3), [1]);
+  assert.equal(parsePageRanges('0', 5), null);
+  assert.equal(parsePageRanges('4-2', 5), null);
+  assert.equal(parsePageRanges('1-10', 5), null);
+  assert.equal(parsePageRanges('abc', 5), null);
+});
+
+test('PDF Utils: reorders items safely without mutating source array', () => {
+  const src = ['a', 'b', 'c'];
+  assert.deepEqual(reorderItems(src, 0, 2), ['b', 'c', 'a']);
+  assert.deepEqual(src, ['a', 'b', 'c']);
+});
+
+test('PDF Utils: validates %PDF- header', () => {
+  assert.equal(validatePdfOutput(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31])), true);
+  assert.equal(validatePdfOutput(new Uint8Array([1, 2, 3])), false);
+});
+
+import { rotatePageAngle } from '../../src/lib/calculators/pdf-utils.js';
+
+test('PDF Utils: rotatePageAngle normalizes 0/90/180/270 rotations', () => {
+  assert.equal(rotatePageAngle(0, 90), 90);
+  assert.equal(rotatePageAngle(270, 90), 0);
+  assert.equal(rotatePageAngle(0, -90), 270);
+});

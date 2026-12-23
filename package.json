@@ -11,8 +11,11 @@
     "test": "node --test tests/unit/*.test.js"
   },
   "dependencies": {
+    "@astrojs/sitemap": "^3.2.0",
     "astro": "^5.0.0",
-    "@astrojs/sitemap": "^3.2.0"
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "rollup": "npm:@rollup/wasm-node@^4.70.1"

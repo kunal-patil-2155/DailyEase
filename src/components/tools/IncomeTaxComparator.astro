@@ -1,0 +1,148 @@
+---
+/**
+ * Indian Income Tax Regime Comparator — Tax Year 2026–27
+ * Income-tax Act, 2025 (Section 202 Default New Regime vs Optional Old Regime)
+ */
+---
+
+<div class="calc-layout" id="tax-comparator">
+  <form class="card calc-form" novalidate>
+    <div class="field-row">
+      <div class="field-group">
+        <label class="field-label" for="it-age">Age Category</label>
+        <select id="it-age" class="field-select field-select-standalone">
+          <option value="below60" selected>Below 60 years</option>
+          <option value="senior">Senior Citizen (60–79)</option>
+          <option value="superSenior">Super Senior (80+)</option>
+        </select>
+      </div>
+      <div class="field-group" style="display:flex;align-items:flex-end;padding-bottom:6px;">
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.875rem;cursor:pointer;">
+          <input type="checkbox" id="it-salaried" checked />
+          <span>Salaried / Pensioner (Std. Deduction)</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="it-salary">Annual Gross Salary (₹)</label>
+      <input id="it-salary" type="number" min="0" step="1000" value="1500000" class="field-input" aria-describedby="it-err" />
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="it-other">Other Normal-Rate Income (₹, e.g. FD interest)</label>
+      <input id="it-other" type="number" min="0" step="1000" value="0" class="field-input" />
+    </div>
+
+    <details style="margin-bottom:12px;border:1px solid var(--color-border);border-radius:var(--radius-md);padding:10px;">
+      <summary style="cursor:pointer;font-weight:600;font-size:0.9rem;">Old Regime Deductions &amp; Exemptions (Optional)</summary>
+      <div style="display:grid;gap:10px;margin-top:10px;">
+        <div class="field-group">
+          <label class="field-label" for="it-80c">Section 80C (PPF, ELSS, LIC — max ₹1,50,000)</label>
+          <input id="it-80c" type="number" min="0" max="150000" step="1000" value="150000" class="field-input" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="it-80d">Section 80D (Health Insurance, ₹)</label>
+          <input id="it-80d" type="number" min="0" step="1000" value="25000" class="field-input" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="it-24b">Home Loan Interest Sec. 24(b) (max ₹2,00,000)</label>
+          <input id="it-24b" type="number" min="0" max="200000" step="1000" value="0" class="field-input" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="it-nps">NPS 80CCD(1B) (max ₹50,000)</label>
+          <input id="it-nps" type="number" min="0" max="50000" step="1000" value="0" class="field-input" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="it-other-ded">HRA / LTA / Other Eligible Exemptions (₹)</label>
+          <input id="it-other-ded" type="number" min="0" step="1000" value="0" class="field-input" />
+        </div>
+      </div>
+    </details>
+
+    <p id="it-err" class="field-error" role="alert" hidden></p>
+
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Compare Tax Regimes</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Tax Comparison Result">
+    <div id="it-empty" class="result-empty">Enter your Tax Year 2026–27 income and deductions, then click Compare Tax Regimes.</div>
+    <div id="it-results" hidden>
+      <p id="it-verdict" role="status" style="padding:10px 12px;margin-bottom:12px;border:1px solid var(--color-border);border-radius:var(--radius-md);font-weight:600;"></p>
+      <div class="result-rows">
+        <div class="result-row"><span class="result-row-label">New Regime Tax (Sec. 202)</span><span id="it-new-tax" class="result-row-value">₹0</span></div>
+        <div class="result-row"><span class="result-row-label">Old Regime Tax (Optional)</span><span id="it-old-tax" class="result-row-value">₹0</span></div>
+        <div class="result-row"><span class="result-row-label">New Regime Taxable Income</span><span id="it-new-ti" class="result-row-value">₹0</span></div>
+        <div class="result-row"><span class="result-row-label">Old Regime Taxable Income</span><span id="it-old-ti" class="result-row-value">₹0</span></div>
+        <div class="result-row"><span class="result-row-label">New Regime Cess (4%)</span><span id="it-new-cess" class="result-row-value">₹0</span></div>
+        <div class="result-row"><span class="result-row-label">Old Regime Cess (4%)</span><span id="it-old-cess" class="result-row-value">₹0</span></div>
+      </div>
+      <p class="text-secondary" style="font-size:0.78rem;margin-top:12px;">
+        Estimate for resident individuals with normal slab-rate income under Income-tax Act, 2025 (Tax Year 2026–27). Special-rate capital gains and complex business income are excluded. Not professional tax advice.
+      </p>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { compareIncomeTax2026 } from '../../lib/calculators/income-tax-2026.js';
+
+  const root = document.getElementById('tax-comparator');
+  if (root) {
+    const form = root.querySelector('form');
+    const errEl = document.getElementById('it-err');
+    const emptyEl = document.getElementById('it-empty');
+    const resultsEl = document.getElementById('it-results');
+    const fmt = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const res = compareIncomeTax2026({
+        ageGroup: document.getElementById('it-age').value,
+        isSalaried: document.getElementById('it-salaried').checked,
+        salary: document.getElementById('it-salary').value,
+        otherIncome: document.getElementById('it-other').value,
+        sec80c: document.getElementById('it-80c').value,
+        sec80d: document.getElementById('it-80d').value,
+        homeLoanInterest: document.getElementById('it-24b').value,
+        nps80ccd1b: document.getElementById('it-nps').value,
+        otherOldDeductions: document.getElementById('it-other-ded').value,
+      });
+
+      if (!res.ok) {
+        errEl.textContent = res.error;
+        errEl.hidden = false;
+        return;
+      }
+
+      document.getElementById('it-new-tax').textContent = fmt(res.newRegime.totalTax);
+      document.getElementById('it-old-tax').textContent = fmt(res.oldRegime.totalTax);
+      document.getElementById('it-new-ti').textContent = fmt(res.newRegime.taxableIncome);
+      document.getElementById('it-old-ti').textContent = fmt(res.oldRegime.taxableIncome);
+      document.getElementById('it-new-cess').textContent = fmt(res.newRegime.cess);
+      document.getElementById('it-old-cess').textContent = fmt(res.oldRegime.cess);
+
+      const verdict = document.getElementById('it-verdict');
+      if (res.savings === 0) {
+        verdict.textContent = `Both regimes result in the same estimated tax (${fmt(res.newRegime.totalTax)}).`;
+      } else if (res.recommended === 'new') {
+        verdict.textContent = `New Regime (Section 202) saves ${fmt(res.savings)} compared to the Old Regime.`;
+      } else {
+        verdict.textContent = `Old Regime saves ${fmt(res.savings)} due to your eligible deductions.`;
+      }
+
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    form.addEventListener('reset', () => {
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+  }
+</script>
