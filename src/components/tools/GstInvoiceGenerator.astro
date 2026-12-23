@@ -104,7 +104,6 @@
     const addItemRow = (defaults = {}) => {
       const row = document.createElement('div');
       row.className = 'gi-item-row';
-      row.style.cssText = 'display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr auto;gap:6px;align-items:center;';
       row.innerHTML = `
         <input type="text" class="field-input gi-desc" placeholder="Description" value="${defaults.description || 'Consulting Service'}" />
         <input type="text" class="field-input gi-hsn" placeholder="HSN/SAC" value="${defaults.hsn || '998311'}" />
@@ -207,3 +206,21 @@
     });
   }
 </script>
+
+<style>
+  #gst-inv :global(.gi-item-row) {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1fr 1fr auto;
+    gap: 6px;
+    align-items: center;
+  }
+
+  @media (max-width: 639px) {
+    #gst-inv :global(.gi-item-row) {
+      grid-template-columns: 1fr 1fr;
+    }
+    #gst-inv :global(.gi-item-row .gi-desc) {
+      grid-column: 1 / -1;
+    }
+  }
+</style>
