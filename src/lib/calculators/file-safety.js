@@ -6,6 +6,10 @@ export const MAX_IMAGE_BYTES = 25 * 1024 * 1024; // 25 MB
 export const MAX_IMAGE_PIXELS = 40_000_000; // 40 MP
 export const MAX_PDF_BYTES = 50 * 1024 * 1024; // 50 MB
 export const MAX_PDF_PAGES = 150;
+export const MAX_BATCH_IMAGES = 30;
+export const MAX_BATCH_IMAGE_BYTES = 100 * 1024 * 1024; // 100 MB
+export const MAX_BATCH_PDFS = 20;
+export const MAX_BATCH_PDF_BYTES = 150 * 1024 * 1024; // 150 MB
 
 export function validateImageFile(file) {
   if (!file || typeof file.size !== 'number') return { ok: false, error: 'No image file provided.' };
@@ -43,5 +47,43 @@ export function validatePdfPageCount(pages) {
   const n = Number(pages);
   if (!Number.isInteger(n) || n < 1) return { ok: false, error: 'PDF has no readable pages.' };
   if (n > MAX_PDF_PAGES) return { ok: false, error: `PDF has ${n} pages, exceeding the ${MAX_PDF_PAGES}-page browser limit.` };
+  return { ok: true };
+}
+
+export function validateImageBatch(files) {
+  if (!Array.isArray(files) || files.length === 0) {
+    return { ok: false, error: 'Select at least one image file.' };
+  }
+  if (files.length > MAX_BATCH_IMAGES) {
+    return { ok: false, error: `Select at most ${MAX_BATCH_IMAGES} images per batch.` };
+  }
+  let totalBytes = 0;
+  for (const f of files) {
+    const check = validateImageFile(f);
+    if (!check.ok) return check;
+    totalBytes += f.size || 0;
+  }
+  if (totalBytes > MAX_BATCH_IMAGE_BYTES) {
+    return { ok: false, error: `Total image batch size exceeds ${MAX_BATCH_IMAGE_BYTES / (1024 * 1024)} MB.` };
+  }
+  return { ok: true };
+}
+
+export function validatePdfBatch(files) {
+  if (!Array.isArray(files) || files.length === 0) {
+    return { ok: false, error: 'Select at least one PDF file.' };
+  }
+  if (files.length > MAX_BATCH_PDFS) {
+    return { ok: false, error: `Select at most ${MAX_BATCH_PDFS} PDF files per batch.` };
+  }
+  let totalBytes = 0;
+  for (const f of files) {
+    const check = validatePdfFile(f);
+    if (!check.ok) return check;
+    totalBytes += f.size || 0;
+  }
+  if (totalBytes > MAX_BATCH_PDF_BYTES) {
+    return { ok: false, error: `Total PDF batch size exceeds ${MAX_BATCH_PDF_BYTES / (1024 * 1024)} MB.` };
+  }
   return { ok: true };
 }

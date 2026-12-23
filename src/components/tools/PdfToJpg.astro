@@ -51,6 +51,7 @@
 </div>
 
 <script>
+  import { validatePdfFile, validatePdfPageCount } from '../../lib/calculators/file-safety.js';
   const root = document.getElementById('pdf-to-jpg');
   if (root) {
     const form = root.querySelector('form');
@@ -72,8 +73,9 @@
       e.preventDefault();
       errEl.hidden = true;
       const file = fileInput.files?.[0];
-      if (!file) {
-        errEl.textContent = 'Select a PDF file first.';
+      const fileCheck = validatePdfFile(file);
+      if (!fileCheck.ok) {
+        errEl.textContent = fileCheck.error;
         errEl.hidden = false;
         return;
       }
@@ -88,6 +90,11 @@
         const pdfjsLib = await loadPdfJs();
         const bytes = new Uint8Array(await file.arrayBuffer());
         const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
+        const pageCheck = validatePdfPageCount(doc.numPages);
+        if (!pageCheck.ok) {
+          doc.destroy?.();
+          throw new Error(pageCheck.error);
+        }
         const mime = formatSel.value;
         const ext = mime === 'image/png' ? 'png' : 'jpg';
         const q = Math.min(1, Math.max(0.1, Number(qualInput.value) || 0.9));

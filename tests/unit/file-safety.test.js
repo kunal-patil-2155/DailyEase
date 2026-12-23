@@ -30,3 +30,16 @@ test('File Safety: validates PDF files and page-count limits', () => {
   assert.equal(validatePdfPageCount(10).ok, true);
   assert.equal(validatePdfPageCount(MAX_PDF_PAGES + 1).ok, false);
 });
+
+test('File Safety: validates image and PDF batch limits', async () => {
+  const { validateImageBatch, validatePdfBatch } = await import('../../src/lib/calculators/file-safety.js');
+  const okImg = { name: 'a.jpg', type: 'image/jpeg', size: 1024 };
+  assert.equal(validateImageBatch([okImg]).ok, true);
+  assert.equal(validateImageBatch([]).ok, false);
+  assert.equal(validateImageBatch(Array(31).fill(okImg)).ok, false);
+
+  const okPdf = { name: 'a.pdf', type: 'application/pdf', size: 1024 };
+  assert.equal(validatePdfBatch([okPdf]).ok, true);
+  assert.equal(validatePdfBatch([]).ok, false);
+  assert.equal(validatePdfBatch(Array(21).fill(okPdf)).ok, false);
+});

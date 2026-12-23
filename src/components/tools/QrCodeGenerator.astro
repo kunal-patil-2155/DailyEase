@@ -214,6 +214,7 @@
 <script>
   import QRCode from 'qrcode';
   import { buildQrPayload } from '../../lib/calculators/qr-payload.js';
+  import { validateImageFile, validateImageDimensions, MAX_IMAGE_BYTES } from '../../lib/calculators/file-safety.js';
 
   const root = document.getElementById('qr-tool');
   if (root) {
@@ -251,13 +252,44 @@
     logoInput.addEventListener('change', async () => {
       const f = logoInput.files?.[0];
       if (!f) return;
+      errEl.hidden = true;
+      const isSvg = f.type === 'image/svg+xml' || /\.svg$/i.test(f.name || '');
+      const fileCheck = isSvg
+        ? (f.size > 0 && f.size <= MAX_IMAGE_BYTES ? { ok: true } : { ok: false, error: f.size === 0 ? 'Logo file is empty.' : 'Logo file exceeds 25 MB limit.' })
+        : validateImageFile(f);
+      if (!fileCheck.ok) {
+        logoInput.value = '';
+        logoImg = null;
+        logoRemove.hidden = true;
+        errEl.textContent = fileCheck.error;
+        errEl.hidden = false;
+        return;
+      }
       if (logoUrl) URL.revokeObjectURL(logoUrl);
       logoUrl = URL.createObjectURL(f);
       const img = new Image();
       img.onload = () => {
+        const dimCheck = validateImageDimensions(img.naturalWidth || img.width, img.naturalHeight || img.height);
+        if (!dimCheck.ok) {
+          logoInput.value = '';
+          logoImg = null;
+          if (logoUrl) { URL.revokeObjectURL(logoUrl); logoUrl = ''; }
+          logoRemove.hidden = true;
+          errEl.textContent = dimCheck.error;
+          errEl.hidden = false;
+          return;
+        }
         logoImg = img;
         logoRemove.hidden = false;
         document.getElementById('qr-ecc').value = 'H';
+      };
+      img.onerror = () => {
+        logoInput.value = '';
+        logoImg = null;
+        if (logoUrl) { URL.revokeObjectURL(logoUrl); logoUrl = ''; }
+        logoRemove.hidden = true;
+        errEl.textContent = 'Could not decode logo image.';
+        errEl.hidden = false;
       };
       img.src = logoUrl;
     });

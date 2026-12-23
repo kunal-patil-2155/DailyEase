@@ -37,6 +37,7 @@
 <script>
   import { loadPdfLib } from '../../lib/calculators/pdf-utils.js';
   import { reorderItems, validatePdfOutput } from '../../lib/calculators/pdf-utils.js';
+  import { validatePdfBatch, validatePdfPageCount } from '../../lib/calculators/file-safety.js';
 
   const root = document.getElementById('pdf-merge');
   if (root) {
@@ -84,7 +85,18 @@
 
     fileInput.addEventListener('change', () => {
       errEl.hidden = true;
-      files = Array.from(fileInput.files || []);
+      const selected = Array.from(fileInput.files || []);
+      if (selected.length > 0) {
+        const batchCheck = validatePdfBatch(selected);
+        if (!batchCheck.ok) {
+          errEl.textContent = batchCheck.error;
+          errEl.hidden = false;
+          files = [];
+          renderList();
+          return;
+        }
+      }
+      files = selected;
       renderList();
     });
 
@@ -96,6 +108,12 @@
         errEl.hidden = false;
         return;
       }
+      const batchCheck = validatePdfBatch(files);
+      if (!batchCheck.ok) {
+        errEl.textContent = batchCheck.error;
+        errEl.hidden = false;
+        return;
+      }
 
       submitBtn.disabled = true;
       submitBtn.textContent = 'Merging...';
@@ -103,9 +121,13 @@
       try {
         const { PDFDocument } = await loadPdfLib();
         const merged = await PDFDocument.create();
+        let totalPages = 0;
         for (const f of files) {
           const bytes = new Uint8Array(await f.arrayBuffer());
-          const src = await PDFDocument.load(bytes);
+          const src = await PDFDocument.load(bytes, { ignoreEncryption: false });
+          totalPages += src.getPageCount();
+          const pageCheck = validatePdfPageCount(totalPages);
+          if (!pageCheck.ok) throw new Error(pageCheck.error);
           const copied = await merged.copyPages(src, src.getPageIndices());
           copied.forEach((p) => merged.addPage(p));
         }

@@ -62,6 +62,7 @@
 <script>
   import { loadPdfLib } from '../../lib/calculators/pdf-utils.js';
   import { reorderItems, validatePdfOutput } from '../../lib/calculators/pdf-utils.js';
+  import { validateImageBatch, validateImageDimensions } from '../../lib/calculators/file-safety.js';
 
   const root = document.getElementById('jpg-to-pdf');
   if (root) {
@@ -112,15 +113,27 @@
 
     fileInput.addEventListener('change', () => {
       errEl.hidden = true;
-      files = Array.from(fileInput.files || []).filter((f) => ['image/jpeg', 'image/png'].includes(f.type));
+      const selected = Array.from(fileInput.files || []).filter((f) => ['image/jpeg', 'image/png'].includes(f.type));
+      if (selected.length > 0) {
+        const batchCheck = validateImageBatch(selected);
+        if (!batchCheck.ok) {
+          errEl.textContent = batchCheck.error;
+          errEl.hidden = false;
+          files = [];
+          renderList();
+          return;
+        }
+      }
+      files = selected;
       renderList();
     });
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       errEl.hidden = true;
-      if (files.length === 0) {
-        errEl.textContent = 'Select at least one JPG or PNG image.';
+      const batchCheck = validateImageBatch(files);
+      if (!batchCheck.ok) {
+        errEl.textContent = batchCheck.error;
         errEl.hidden = false;
         return;
       }
@@ -130,17 +143,20 @@
 
       try {
         const { PDFDocument, PageSizes } = await loadPdfLib();
+        const { PDF_THEME } = await import('../../lib/calculators/pdf-design-system.js');
         const pdf = await PDFDocument.create();
         const margin = Math.max(0, Math.min(100, Number(marginInput.value) || 0));
 
         for (const f of files) {
           const bytes = new Uint8Array(await f.arrayBuffer());
           const img = f.type === 'image/png' ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
+          const dimCheck = validateImageDimensions(img.width, img.height);
+          if (!dimCheck.ok) throw new Error(`${f.name}: ${dimCheck.error}`);
 
           let pw = img.width + margin * 2;
           let ph = img.height + margin * 2;
           if (sizeSel.value !== 'original') {
-            const base = sizeSel.value === 'letter' ? PageSizes.Letter : PageSizes.A4;
+            const base = sizeSel.value === 'letter' ? PageSizes.Letter : PDF_THEME.a4;
             pw = orientSel.value === 'landscape' ? base[1] : base[0];
             ph = orientSel.value === 'landscape' ? base[0] : base[1];
           }
