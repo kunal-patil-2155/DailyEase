@@ -33,12 +33,15 @@ const breadcrumbs = [
     <ul>
       <li><code>de_theme</code>: Stores your chosen light or dark theme preference.</li>
       <li>
-        <code>de_calc_history</code>: Stores up to 50 recent calculations (tool name, timestamp, input
+        <code>calc_history</code>: Stores up to 50 recent calculations (tool name, timestamp, input
         summary, result summary, and query parameters) so you can reopen or review them locally.
       </li>
       <li><code>de_todo_items</code>: Stores tasks added in the To-Do List tool locally on your device.</li>
       <li><code>de_habits</code>: Stores habit names, streaks, and completion dates in the Habit Tracker tool.</li>
       <li><code>de_deadlines</code>: Stores deadline titles and due dates in the Deadline Planner tool.</li>
+      <li><code>de_recent_tools</code>: Stores up to 5 recently visited tool names and links locally for quick access.</li>
+      <li><code>de_favorites</code>: Stores your pinned favorite tools locally in your browser.</li>
+      <li><code>de_tool_handoff</code> (<code>sessionStorage</code>): Temporarily passes compatible values between connected tools in the same browser tab and clears automatically when consumed or when the tab closes.</li>
     </ul>
     <p>
       This first-party browser storage remains on your device and is never transmitted to a server unless you

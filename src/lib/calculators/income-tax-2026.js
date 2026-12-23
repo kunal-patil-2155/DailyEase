@@ -109,17 +109,21 @@ export function compareIncomeTax2026(input = {}) {
   const ageGroup = input.ageGroup || 'below60';
   const isSalaried = input.isSalaried !== false;
 
-  const sec80c = Math.min(150000, Math.max(0, Number(input.sec80c || 0)));
-  const sec80d = Math.max(0, Number(input.sec80d || 0));
-  const homeLoanInterest = Math.min(200000, Math.max(0, Number(input.homeLoanInterest || 0)));
-  const nps80ccd1b = Math.min(50000, Math.max(0, Number(input.nps80ccd1b || 0)));
-  const otherOldDeductions = Math.max(0, Number(input.otherOldDeductions || 0));
+  const sec80c = Number(input.sec80c || 0);
+  const sec80d = Number(input.sec80d || 0);
+  const homeLoanInterest = Number(input.homeLoanInterest || 0);
+  const nps80ccd1b = Number(input.nps80ccd1b || 0);
+  const otherOldDeductions = Number(input.otherOldDeductions || 0);
 
   for (const v of [salary, otherIncome, sec80c, sec80d, homeLoanInterest, nps80ccd1b, otherOldDeductions]) {
     if (!Number.isFinite(v) || v < 0) {
       return { ok: false, error: 'All income and deduction values must be non-negative numbers.' };
     }
   }
+  if (sec80c > 150000) return { ok: false, error: 'Section 80C deduction cannot exceed ₹1,50,000.' };
+  if (sec80d > 100000) return { ok: false, error: 'Section 80D deduction cannot exceed ₹1,00,000 (self + senior parents).' };
+  if (homeLoanInterest > 200000) return { ok: false, error: 'Home loan interest (Sec. 24b) cannot exceed ₹2,00,000.' };
+  if (nps80ccd1b > 50000) return { ok: false, error: 'NPS 80CCD(1B) deduction cannot exceed ₹50,000.' };
   if (!TAX_YEAR_2026_RULES.oldRegime.slabsByAge[ageGroup]) {
     return { ok: false, error: 'Invalid age category.' };
   }

@@ -124,7 +124,8 @@ export function readQueryParams(allowedKeys) {
   for (const key of allowedKeys) {
     if (sp.has(key)) {
       const val = sp.get(key);
-      if (val !== null && val.length <= 200) {
+      const maxLen = key === 'rows' ? 2000 : 200;
+      if (val !== null && val.length <= maxLen) {
         out[key] = val;
       }
     }

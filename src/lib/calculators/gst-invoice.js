@@ -6,6 +6,32 @@
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
+const STATE_ALIASES = {
+  mh: 'maharashtra',
+  ka: 'karnataka',
+  dl: 'delhi',
+  tn: 'tamil nadu',
+  gj: 'gujarat',
+  up: 'uttar pradesh',
+  wb: 'west bengal',
+  rj: 'rajasthan',
+  ts: 'telangana',
+  tg: 'telangana',
+  ap: 'andhra pradesh',
+  kl: 'kerala',
+  mp: 'madhya pradesh',
+  hr: 'haryana',
+  pb: 'punjab',
+  br: 'bihar',
+  or: 'odisha',
+  od: 'odisha',
+};
+
+export function normalizeState(state) {
+  const cleaned = String(state || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return STATE_ALIASES[cleaned] || cleaned;
+}
+
 export function validateGstin(gstin) {
   const raw = String(gstin || '').trim().toUpperCase();
   if (!raw) return { ok: true, value: '' }; // optional
@@ -16,8 +42,8 @@ export function validateGstin(gstin) {
 }
 
 export function calculateGstInvoice(input = {}) {
-  const sellerState = String(input.sellerState || '').trim();
-  const placeOfSupply = String(input.placeOfSupply || '').trim();
+  const sellerState = normalizeState(input.sellerState);
+  const placeOfSupply = normalizeState(input.placeOfSupply);
   if (!sellerState || !placeOfSupply) {
     return { ok: false, error: 'Seller state and Place of supply are required.' };
   }
@@ -32,7 +58,7 @@ export function calculateGstInvoice(input = {}) {
     return { ok: false, error: 'Add at least one invoice item.' };
   }
 
-  const isInterState = sellerState.toLowerCase() !== placeOfSupply.toLowerCase();
+  const isInterState = sellerState !== placeOfSupply;
   const computedItems = [];
   let subtotal = 0;
   let totalCgst = 0;
@@ -50,7 +76,11 @@ export function calculateGstInvoice(input = {}) {
     }
 
     const gross = round2(qty * unitPrice);
-    const taxableValue = round2(Math.max(0, gross - discount));
+    if (discount > gross) {
+      return { ok: false, error: `Discount (₹${discount}) cannot exceed line gross value (₹${gross}).` };
+    }
+
+    const taxableValue = round2(gross - discount);
     const taxAmt = round2((taxableValue * gstRate) / 100);
     const cgst = isInterState ? 0 : round2(taxAmt / 2);
     const sgst = isInterState ? 0 : round2(taxAmt - cgst);
@@ -85,6 +115,8 @@ export function calculateGstInvoice(input = {}) {
     ok: true,
     isInterState,
     supplyType: isInterState ? 'Inter-State (IGST)' : 'Intra-State (CGST + SGST)',
+    sellerGstin: sellerGstinCheck.value,
+    buyerGstin: buyerGstinCheck.value,
     items: computedItems,
     subtotal,
     totalCgst,

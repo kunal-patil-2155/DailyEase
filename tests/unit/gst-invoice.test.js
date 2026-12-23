@@ -42,3 +42,23 @@ test('GST Invoice: rejects invalid GSTIN format', () => {
   assert.equal(validateGstin('INVALID123').ok, false);
   assert.equal(validateGstin('').ok, true);
 });
+
+import { normalizeState } from '../../src/lib/calculators/gst-invoice.js';
+
+test('GST Invoice: normalizes state aliases and rejects discount exceeding gross', () => {
+  assert.equal(normalizeState('MH'), 'maharashtra');
+  const intra = calculateGstInvoice({
+    sellerState: 'MH',
+    placeOfSupply: 'Maharashtra',
+    items: [{ description: 'Item', qty: 1, unitPrice: 1000, gstRate: 18 }],
+  });
+  assert.equal(intra.ok, true);
+  assert.equal(intra.isInterState, false);
+
+  const badDisc = calculateGstInvoice({
+    sellerState: 'Maharashtra',
+    placeOfSupply: 'Maharashtra',
+    items: [{ description: 'Item', qty: 1, unitPrice: 500, discount: 600, gstRate: 18 }],
+  });
+  assert.equal(badDisc.ok, false);
+});
