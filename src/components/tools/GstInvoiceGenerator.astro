@@ -231,11 +231,22 @@
         ctx.page.drawText(dateLabel, { x: ctx.pageW - ctx.margin - font.widthOfTextAtSize(dateLabel, 9), y: ctx.y - 9, size: 9, font, color: muted });
         ctx.y -= 22;
 
+        const sellerAddr = document.getElementById('gi-seller-addr')?.value.trim() || '';
+        const buyerAddr = document.getElementById('gi-buyer-addr')?.value.trim() || '';
+
         // Seller & Buyer Cards
         const cardGap = 12;
         const cardW = (ctx.contentW - cardGap) / 2;
-        const sellerLines = wrapText(`${sellerName} (${sellerState})`, boldFont, 9.5, cardW - 16);
-        const buyerLines = wrapText(`${buyerName} | Place of Supply: ${posState}`, boldFont, 9.5, cardW - 16);
+        const sellerLines = [
+          ...wrapText(`${sellerName} (${sellerState})`, boldFont, 9.5, cardW - 16),
+          ...(res.sellerGstin ? wrapText(`GSTIN: ${res.sellerGstin}`, font, 8.5, cardW - 16) : []),
+          ...(sellerAddr ? wrapText(sellerAddr, font, 8.5, cardW - 16) : []),
+        ];
+        const buyerLines = [
+          ...wrapText(`${buyerName} | Place of Supply: ${posState}`, boldFont, 9.5, cardW - 16),
+          ...(res.buyerGstin ? wrapText(`GSTIN: ${res.buyerGstin}`, font, 8.5, cardW - 16) : []),
+          ...(buyerAddr ? wrapText(buyerAddr, font, 8.5, cardW - 16) : []),
+        ];
         const cardH = Math.max(sellerLines.length, buyerLines.length) * 13 + 26;
         ctx.ensureSpace(cardH + 10);
 
@@ -273,7 +284,7 @@
 
         // Table Rows
         res.items.forEach((it, idx) => {
-          const descText = `${it.description}${it.hsn ? ` (HSN: ${it.hsn})` : ''}`;
+          const descText = `${it.description}${it.hsn ? ` (HSN: ${it.hsn})` : ''}${it.discount ? ` (Disc: INR ${it.discount.toFixed(2)})` : ''}`;
           const descLines = wrapText(descText, font, 8.5, cols[1].w - 6);
           const rowH = Math.max(20, descLines.length * 11 + 8);
           ctx.ensureSpace(rowH, drawTableHeader);
