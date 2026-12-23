@@ -38,6 +38,7 @@
   import { loadPdfLib } from '../../lib/calculators/pdf-utils.js';
   import { calculateSavings } from '../../lib/calculators/image-compress.js';
   import { validatePdfOutput } from '../../lib/calculators/pdf-utils.js';
+  import { validatePdfFile, validatePdfPageCount } from '../../lib/calculators/file-safety.js';
 
   const root = document.getElementById('pdf-comp');
   if (root) {
@@ -55,8 +56,9 @@
       e.preventDefault();
       errEl.hidden = true;
       const file = fileInput.files?.[0];
-      if (!file) {
-        errEl.textContent = 'Select a PDF file first.';
+      const fileCheck = validatePdfFile(file);
+      if (!fileCheck.ok) {
+        errEl.textContent = fileCheck.error;
         errEl.hidden = false;
         return;
       }
@@ -68,6 +70,8 @@
         const { PDFDocument } = await loadPdfLib();
         const bytes = new Uint8Array(await file.arrayBuffer());
         const pdf = await PDFDocument.load(bytes, { ignoreEncryption: false });
+        const pageCheck = validatePdfPageCount(pdf.getPageCount());
+        if (!pageCheck.ok) throw new Error(pageCheck.error);
         const outBytes = await pdf.save({ useObjectStreams: true });
         if (!validatePdfOutput(outBytes)) throw new Error('Output PDF validation failed.');
 

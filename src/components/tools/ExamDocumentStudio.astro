@@ -88,6 +88,7 @@ import { EXAM_REQUIREMENTS } from '../../data/exam-requirements.js';
 <script>
   import { validateExamDocument } from '../../lib/calculators/exam-doc.js';
   import { parseTargetBytes } from '../../lib/calculators/image-compress.js';
+  import { validateImageFile, validateImageDimensions } from '../../lib/calculators/file-safety.js';
 
   const root = document.getElementById('exam-studio');
   if (root) {
@@ -251,6 +252,16 @@ import { EXAM_REQUIREMENTS } from '../../data/exam-requirements.js';
         errEl.hidden = false;
         return;
       }
+      const fileCheck = validateImageFile({
+        name: sourceFile.name || 'capture.jpg',
+        type: sourceFile.type || 'image/jpeg',
+        size: sourceFile.size,
+      });
+      if (!fileCheck.ok) {
+        errEl.textContent = fileCheck.error;
+        errEl.hidden = false;
+        return;
+      }
 
       submitBtn.disabled = true;
       submitBtn.textContent = 'Preparing...';
@@ -266,6 +277,8 @@ import { EXAM_REQUIREMENTS } from '../../data/exam-requirements.js';
           el.onerror = () => reject(new Error('Could not decode image.'));
           el.src = origUrl;
         });
+        const dimCheck = validateImageDimensions(img.naturalWidth || img.width, img.naturalHeight || img.height);
+        if (!dimCheck.ok) throw new Error(dimCheck.error);
 
         const { ex, spec } = getSpec();
         const maxBytes = parseTargetBytes(spec.maxKb, 'KB');

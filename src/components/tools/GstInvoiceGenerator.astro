@@ -161,27 +161,134 @@
       document.getElementById('gi-total').textContent = fmt(res.grandTotal);
 
       try {
-        const { PDFDocument, StandardFonts } = await loadPdfLib();
+        const { PDFDocument, StandardFonts, rgb } = await loadPdfLib();
+        const { PDF_THEME, wrapText, toRgb, createPagedPdfContext } = await import('../../lib/calculators/pdf-design-system.js');
         const pdf = await PDFDocument.create();
         const font = await pdf.embedFont(StandardFonts.Helvetica);
-        const page = pdf.addPage([595.28, 841.89]);
-        let y = 790;
-        const draw = (txt, size = 10) => {
-          page.drawText(String(txt), { x: 45, y, size, font });
-          y -= size + 6;
+        const boldFont = await pdf.embedFont(StandardFonts.HelveticaBold);
+        const ctx = createPagedPdfContext({ pdf, font, boldFont, rgb });
+
+        const primary = toRgb(rgb, PDF_THEME.colors.primary);
+        const primaryLight = toRgb(rgb, PDF_THEME.colors.primaryLight);
+        const textDark = toRgb(rgb, PDF_THEME.colors.text);
+        const muted = toRgb(rgb, PDF_THEME.colors.muted);
+        const border = toRgb(rgb, PDF_THEME.colors.border);
+        const rowAlt = toRgb(rgb, PDF_THEME.colors.rowAlt);
+        const white = toRgb(rgb, PDF_THEME.colors.white);
+
+        const invNum = document.getElementById('gi-num').value || 'INV-2026-001';
+        const invDate = document.getElementById('gi-date').value || '';
+        const sellerName = document.getElementById('gi-seller-name').value || '';
+        const sellerState = document.getElementById('gi-seller-state').value || '';
+        const buyerName = document.getElementById('gi-buyer-name').value || '';
+        const posState = document.getElementById('gi-pos').value || '';
+
+        // Top accent bar & Header
+        ctx.page.drawRectangle({ x: ctx.margin, y: ctx.y - 4, width: ctx.contentW, height: 4, color: primary });
+        ctx.y -= 24;
+        ctx.page.drawText('TAX INVOICE (DRAFT)', { x: ctx.margin, y: ctx.y, size: 17, font: boldFont, color: primary });
+        const invLabel = `Invoice #: ${invNum}`;
+        const dateLabel = `Date: ${invDate}`;
+        ctx.page.drawText(invLabel, { x: ctx.pageW - ctx.margin - boldFont.widthOfTextAtSize(invLabel, 10), y: ctx.y + 4, size: 10, font: boldFont, color: textDark });
+        ctx.page.drawText(dateLabel, { x: ctx.pageW - ctx.margin - font.widthOfTextAtSize(dateLabel, 9), y: ctx.y - 9, size: 9, font, color: muted });
+        ctx.y -= 22;
+
+        // Seller & Buyer Cards
+        const cardGap = 12;
+        const cardW = (ctx.contentW - cardGap) / 2;
+        const sellerLines = wrapText(`${sellerName} (${sellerState})`, boldFont, 9.5, cardW - 16);
+        const buyerLines = wrapText(`${buyerName} | Place of Supply: ${posState}`, boldFont, 9.5, cardW - 16);
+        const cardH = Math.max(sellerLines.length, buyerLines.length) * 13 + 26;
+        ctx.ensureSpace(cardH + 10);
+
+        const cardY = ctx.y - cardH;
+        ctx.page.drawRectangle({ x: ctx.margin, y: cardY, width: cardW, height: cardH, color: rowAlt, borderColor: border, borderWidth: 0.75 });
+        ctx.page.drawRectangle({ x: ctx.margin + cardW + cardGap, y: cardY, width: cardW, height: cardH, color: rowAlt, borderColor: border, borderWidth: 0.75 });
+
+        ctx.page.drawText('FROM (SELLER)', { x: ctx.margin + 8, y: ctx.y - 14, size: 7.5, font: boldFont, color: primary });
+        sellerLines.forEach((ln, i) => ctx.page.drawText(ln, { x: ctx.margin + 8, y: ctx.y - 28 - i * 13, size: 9.5, font: i === 0 ? boldFont : font, color: textDark }));
+
+        const bx = ctx.margin + cardW + cardGap + 8;
+        ctx.page.drawText('BILL TO (BUYER)', { x: bx, y: ctx.y - 14, size: 7.5, font: boldFont, color: primary });
+        buyerLines.forEach((ln, i) => ctx.page.drawText(ln, { x: bx, y: ctx.y - 28 - i * 13, size: 9.5, font: i === 0 ? boldFont : font, color: textDark }));
+        ctx.y = cardY - 16;
+
+        // Table Header Helper (repeats on new pages)
+        const cols = [
+          { label: '#', x: ctx.margin + 6, w: 22, align: 'left' },
+          { label: 'Description & HSN/SAC', x: ctx.margin + 28, w: 245, align: 'left' },
+          { label: 'Qty', x: ctx.margin + 278, w: 36, align: 'right' },
+          { label: 'Rate', x: ctx.margin + 320, w: 60, align: 'right' },
+          { label: 'GST', x: ctx.margin + 386, w: 40, align: 'right' },
+          { label: 'Total (INR)', x: ctx.margin + 432, w: 73, align: 'right' },
+        ];
+        const drawTableHeader = () => {
+          ctx.ensureSpace(24);
+          ctx.page.drawRectangle({ x: ctx.margin, y: ctx.y - 20, width: ctx.contentW, height: 20, color: primary });
+          cols.forEach((c) => {
+            const tx = c.align === 'right' ? c.x + c.w - boldFont.widthOfTextAtSize(c.label, 8.5) : c.x;
+            ctx.page.drawText(c.label, { x: tx, y: ctx.y - 13, size: 8.5, font: boldFont, color: white });
+          });
+          ctx.y -= 20;
         };
-        draw('TAX INVOICE (DRAFT)', 16);
-        draw(`Invoice #: ${document.getElementById('gi-num').value}   Date: ${document.getElementById('gi-date').value}`);
-        draw(`Seller: ${document.getElementById('gi-seller-name').value} (${document.getElementById('gi-seller-state').value})`);
-        draw(`Buyer: ${document.getElementById('gi-buyer-name').value} | Place of Supply: ${document.getElementById('gi-pos').value}`);
-        y -= 8;
+        drawTableHeader();
+
+        // Table Rows
         res.items.forEach((it, idx) => {
-          draw(`${idx + 1}. ${it.description} (HSN: ${it.hsn || '-'}) | Qty: ${it.qty} x ${it.unitPrice} | GST ${it.gstRate}% | Total: INR ${it.lineTotal.toFixed(2)}`);
+          const descText = `${it.description}${it.hsn ? ` (HSN: ${it.hsn})` : ''}`;
+          const descLines = wrapText(descText, font, 8.5, cols[1].w - 6);
+          const rowH = Math.max(20, descLines.length * 11 + 8);
+          ctx.ensureSpace(rowH, drawTableHeader);
+
+          const rowBottom = ctx.y - rowH;
+          if (idx % 2 === 1) {
+            ctx.page.drawRectangle({ x: ctx.margin, y: rowBottom, width: ctx.contentW, height: rowH, color: rowAlt });
+          }
+          ctx.page.drawLine({ start: { x: ctx.margin, y: rowBottom }, end: { x: ctx.pageW - ctx.margin, y: rowBottom }, thickness: 0.4, color: border });
+
+          const topTextY = ctx.y - 12;
+          ctx.page.drawText(String(idx + 1), { x: cols[0].x, y: topTextY, size: 8.5, font, color: muted });
+          descLines.forEach((ln, li) => {
+            ctx.page.drawText(ln, { x: cols[1].x, y: topTextY - li * 11, size: 8.5, font, color: textDark });
+          });
+
+          const nums = [
+            { val: String(it.qty), col: cols[2] },
+            { val: it.unitPrice.toFixed(2), col: cols[3] },
+            { val: `${it.gstRate}%`, col: cols[4] },
+            { val: it.lineTotal.toFixed(2), col: cols[5] },
+          ];
+          nums.forEach(({ val, col }) => {
+            const tx = col.x + col.w - font.widthOfTextAtSize(val, 8.5);
+            ctx.page.drawText(val, { x: tx, y: topTextY, size: 8.5, font, color: textDark });
+          });
+          ctx.y = rowBottom;
         });
-        y -= 8;
-        draw(`Taxable Subtotal: INR ${res.subtotal.toFixed(2)}`);
-        draw(`CGST: INR ${res.totalCgst.toFixed(2)} | SGST: INR ${res.totalSgst.toFixed(2)} | IGST: INR ${res.totalIgst.toFixed(2)}`);
-        draw(`Grand Total: INR ${res.grandTotal.toFixed(2)}`, 12);
+
+        // Totals Card
+        const totalsH = 82;
+        ctx.y -= 14;
+        ctx.ensureSpace(totalsH + 10);
+        const totW = 240;
+        const totX = ctx.pageW - ctx.margin - totW;
+        const totY = ctx.y - totalsH;
+        ctx.page.drawRectangle({ x: totX, y: totY, width: totW, height: totalsH, color: primaryLight, borderColor: primary, borderWidth: 0.8 });
+
+        const drawTotalRow = (label, value, offsetY, isBold = false) => {
+          const f = isBold ? boldFont : font;
+          const sz = isBold ? 10.5 : 9;
+          const clr = isBold ? primary : textDark;
+          ctx.page.drawText(label, { x: totX + 10, y: ctx.y - offsetY, size: sz, font: f, color: clr });
+          const vw = f.widthOfTextAtSize(value, sz);
+          ctx.page.drawText(value, { x: totX + totW - 10 - vw, y: ctx.y - offsetY, size: sz, font: f, color: clr });
+        };
+        drawTotalRow('Taxable Subtotal', `INR ${res.subtotal.toFixed(2)}`, 16);
+        drawTotalRow('CGST', `INR ${res.totalCgst.toFixed(2)}`, 31);
+        drawTotalRow('SGST', `INR ${res.totalSgst.toFixed(2)}`, 45);
+        drawTotalRow('IGST', `INR ${res.totalIgst.toFixed(2)}`, 59);
+        drawTotalRow('Grand Total', `INR ${res.grandTotal.toFixed(2)}`, 75, true);
+
+        ctx.applyFooters('Generated locally by DailyEase • Tax Invoice Draft');
 
         const bytes = await pdf.save();
         if (!validatePdfOutput(bytes)) throw new Error('Generated PDF failed validation.');
