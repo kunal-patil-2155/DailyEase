@@ -36,7 +36,7 @@
 
 <script>
   import { loadPdfLib } from '../../lib/calculators/pdf-utils.js';
-  import { reorderItems, validatePdfOutput } from '../../lib/calculators/pdf-utils.js';
+  import { reorderItems, validatePdfOutput, formatPdfError } from '../../lib/calculators/pdf-utils.js';
   import { validatePdfBatch, validatePdfPageCount } from '../../lib/calculators/file-safety.js';
 
   const root = document.getElementById('pdf-merge');
@@ -142,7 +142,7 @@
         emptyEl.hidden = true;
         resultsEl.hidden = false;
       } catch (err) {
-        errEl.textContent = err?.message || 'Unable to merge PDFs.';
+        errEl.textContent = formatPdfError(err, 'Unable to merge PDFs.');
         errEl.hidden = false;
       } finally {
         submitBtn.disabled = false;

@@ -105,3 +105,15 @@ export function validatePdfOutput(bytes) {
     bytes[4] === 0x2d    // -
   );
 }
+
+export function formatPdfError(err, fallback = 'Unable to process this PDF.') {
+  const msg = String(err?.message || err || '');
+  const name = String(err?.name || '');
+  if (/encrypt|password/i.test(msg) || /PasswordException/i.test(name)) {
+    return 'This PDF is password-protected or encrypted. Please unlock it first.';
+  }
+  if (/invalid pdf|failed to parse|no pdf header|InvalidPDFException/i.test(msg) || /InvalidPDFException/i.test(name)) {
+    return 'This file is not a valid or readable PDF.';
+  }
+  return msg || fallback;
+}
