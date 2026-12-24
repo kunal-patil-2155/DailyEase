@@ -52,6 +52,7 @@
 
 <script>
   import { validatePdfFile, validatePdfPageCount } from '../../lib/calculators/file-safety.js';
+  import { formatPdfError } from '../../lib/calculators/pdf-utils.js';
   const root = document.getElementById('pdf-to-jpg');
   if (root) {
     const form = root.querySelector('form');
@@ -152,7 +153,7 @@
 
         emptyEl.hidden = true;
       } catch (err) {
-        errEl.textContent = err?.message || 'Unable to render PDF pages.';
+        errEl.textContent = formatPdfError(err, 'Unable to render PDF pages.');
         errEl.hidden = false;
       } finally {
         submitBtn.disabled = false;

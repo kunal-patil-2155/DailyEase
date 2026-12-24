@@ -33,3 +33,10 @@ test('PDF Utils: rotatePageAngle normalizes 0/90/180/270 rotations', () => {
   assert.equal(rotatePageAngle(270, 90), 0);
   assert.equal(rotatePageAngle(0, -90), 270);
 });
+
+test('PDF Utils: formatPdfError maps encrypted and malformed errors', async () => {
+  const { formatPdfError } = await import('../../src/lib/calculators/pdf-utils.js');
+  assert.match(formatPdfError(new Error('Input document to PDFDocument.load is encrypted')), /password-protected/i);
+  assert.match(formatPdfError({ name: 'PasswordException', message: 'No password given' }), /password-protected/i);
+  assert.match(formatPdfError({ name: 'InvalidPDFException', message: 'Invalid PDF structure' }), /not a valid or readable PDF/i);
+});
