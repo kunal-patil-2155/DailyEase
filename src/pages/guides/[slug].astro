@@ -11,11 +11,15 @@ export function getStaticPaths() {
         sections: [
           {
             heading: 'What Is Reducing-Balance EMI?',
-            body: 'Most Indian home, car, and personal loans use reducing-balance monthly compounding. Each month, interest is charged only on the remaining principal balance, and the rest of your fixed EMI reduces the principal.',
+            body: 'Most Indian home, car, and personal loans use reducing-balance monthly compounding. Each month, interest is charged only on the remaining principal balance, and the rest of your fixed EMI reduces the principal. For example, on a ₹10,00,000 loan at 9% p.a. for 20 years (240 months), the monthly EMI is ₹8,997, and your first month pays ₹7,500 in interest and ₹1,497 toward principal.',
+          },
+          {
+            heading: 'Principal vs Interest & Effect of Tenure',
+            body: 'A longer tenure lowers the monthly EMI but increases total interest paid. For the same ₹10,00,000 loan at 9% p.a., choosing 10 years raises the EMI to ₹12,668 but cuts total interest from ₹11,59,342 (20 years) to ₹5,20,109 — saving over ₹6.39 lakh.',
           },
           {
             heading: 'Why Early Prepayments Save So Much',
-            body: 'Because interest is highest in the early years when the principal is largest, making a lump-sum part-payment in year 1 or 2 directly cuts the principal base and can shave years off your loan tenure.',
+            body: 'Because interest is highest in the early years when the principal is largest, making a lump-sum part-payment in year 1 or 2 directly cuts the principal base and can shave years off your loan tenure. For instance, a ₹1,00,000 prepayment at month 24 on a 20-year ₹10,00,000 loan at 9% saves several lakhs in future interest.',
           },
         ],
         links: [
@@ -36,7 +40,11 @@ export function getStaticPaths() {
           },
           {
             heading: 'CGST + SGST vs IGST',
-            body: 'Intra-state transactions split GST equally into Central GST (CGST) and State GST (SGST). Inter-state transactions apply Integrated GST (IGST) equal to the full GST amount.',
+            body: 'Intra-state transactions (seller and buyer in the same state) split GST equally into Central GST (CGST) and State GST (SGST) — for example, 18% GST becomes 9% CGST + 9% SGST. Inter-state transactions apply Integrated GST (IGST) equal to the full 18% rate.',
+          },
+          {
+            heading: 'Common GST Calculation Mistakes',
+            body: 'Two frequent errors are subtracting 18% directly from a GST-inclusive price (₹1,180 − 18% = ₹967.60, which is wrong) instead of dividing by 1.18, and calculating GST before applying trade discounts rather than on the discounted taxable value.',
           },
         ],
         links: [
@@ -52,12 +60,16 @@ export function getStaticPaths() {
         description: 'How to plan around institutional attendance thresholds and calculate credit-weighted CGPA.',
         sections: [
           {
-            heading: 'Planning Around Attendance Thresholds',
-            body: 'Many Indian colleges reference a 75% attendance guideline, though exact rules vary by university and department. Tracking classes attended vs total conducted lets you see how many consecutive classes are needed—or how many you can safely miss.',
+            heading: 'Attendance Percentage & Classes Needed Example',
+            body: 'If you have attended 42 out of 60 classes (70%), you need consecutive classes without absences to reach 75%. Solving (42 + x) / (60 + x) >= 0.75 gives x >= 12, so attending the next 12 classes brings you to 54 / 72 = 75%.',
           },
           {
-            heading: 'Why Credits Matter in CGPA',
-            body: 'A 4-credit core course carries twice the weight of a 2-credit lab. Credit-weighted CGPA multiplies each grade point by its credits before dividing by total credits.',
+            heading: 'Credit-Weighted CGPA Example',
+            body: 'A 4-credit core course carries twice the weight of a 2-credit lab. For example, scoring 9 in a 4-credit subject and 8 in a 2-credit subject gives (9×4 + 8×2) / (4 + 2) = 52 / 6 = 8.67 SGPA.',
+          },
+          {
+            heading: 'University-Specific Grading Caveat',
+            body: 'Always verify your university ordinance: some institutions use a 10-point scale, others use 4-point scales, and percentage conversion formulas (such as CGPA × 9.5 or (CGPA − 0.75) × 10) differ by university.',
           },
         ],
         links: [

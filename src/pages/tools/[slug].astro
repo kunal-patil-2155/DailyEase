@@ -135,21 +135,37 @@ const structuredData = JSON.stringify({
 
   {content ? (
     <Fragment slot="explanation">
-      <h2>What This {tool.name} Does</h2>
-      <p>{content.overview}</p>
+      {(content.overview || content.whatItDoes) && (
+        <>
+          <h2>What This {tool.name} Does</h2>
+          <p>{content.overview || content.whatItDoes}</p>
+        </>
+      )}
 
-      <h2>Common Situations</h2>
-      <ul>
-        {content.whenToUse.map((item) => (
-          <li>{item}</li>
-        ))}
-      </ul>
+      {content.whenToUse && content.whenToUse.length > 0 && (
+        <>
+          <h2>Common Situations</h2>
+          <ul>
+            {content.whenToUse.map((item) => (
+              <li>{item}</li>
+            ))}
+          </ul>
+        </>
+      )}
 
-      <h2>How to Use the Inputs</h2>
-      <p>{content.howToUse}</p>
+      {content.howToUse && (
+        <>
+          <h2>How to Use the Inputs</h2>
+          <p>{content.howToUse}</p>
+        </>
+      )}
 
-      <h2>Understanding Your Result</h2>
-      <p>{content.resultExplanation}</p>
+      {content.resultExplanation && (
+        <>
+          <h2>Understanding Your Result</h2>
+          <p>{content.resultExplanation}</p>
+        </>
+      )}
 
       <h2>Formula &amp; Assumptions</h2>
       <p><code>{content.formula}</code></p>
