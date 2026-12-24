@@ -24,6 +24,17 @@
   background-color: var(--color-accent-hover);
 }
 
+:global([data-theme="dark"]) .btn-primary,
+[data-theme="dark"] .btn-primary {
+  background-color: #2563EB;
+  color: #FFFFFF;
+}
+
+:global([data-theme="dark"]) .btn-primary:hover,
+[data-theme="dark"] .btn-primary:hover {
+  background-color: #1D4ED8;
+}
+
 .btn-secondary {
   background-color: var(--color-surface);
   color: var(--color-text);
