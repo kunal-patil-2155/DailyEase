@@ -134,22 +134,36 @@ const canonical = canonicalUrl || new URL(Astro.url.pathname, Astro.site).toStri
           window.location.reload();
         }
       });
-      navigator.serviceWorker.register('/sw.js').then((reg) => {
-        const showUpdate = (worker) => {
-          if (!worker || !updateBanner || !updateBtn) return;
-          updateBanner.hidden = false;
-          updateBtn.onclick = () => worker.postMessage({ type: 'SKIP_WAITING' });
-        };
-        if (reg.waiting) showUpdate(reg.waiting);
-        reg.addEventListener('updatefound', () => {
-          const nw = reg.installing;
-          nw?.addEventListener('statechange', () => {
-            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-              showUpdate(nw);
-            }
+      const registerSw = () => {
+        navigator.serviceWorker.register('/sw.js').then((reg) => {
+          const showUpdate = (worker) => {
+            if (!worker || !updateBanner || !updateBtn) return;
+            updateBanner.hidden = false;
+            updateBtn.onclick = () => worker.postMessage({ type: 'SKIP_WAITING' });
+          };
+          if (reg.waiting) showUpdate(reg.waiting);
+          reg.addEventListener('updatefound', () => {
+            const nw = reg.installing;
+            nw?.addEventListener('statechange', () => {
+              if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+                showUpdate(nw);
+              }
+            });
           });
-        });
-      }).catch(() => {});
+        }).catch(() => {});
+      };
+      const scheduleSw = () => {
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(registerSw, { timeout: 2500 });
+        } else {
+          window.setTimeout(registerSw, 1200);
+        }
+      };
+      if (document.readyState === 'complete') {
+        scheduleSw();
+      } else {
+        window.addEventListener('load', scheduleSw, { once: true });
+      }
     }
   </script>
   </body>
