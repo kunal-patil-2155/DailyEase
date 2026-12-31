@@ -5,6 +5,7 @@
  */
 
 import { loadJsZip, resolveOrderedSlidePaths, MAX_PPTX_SLIDES } from './pptx-studio.js';
+import { assertSafeZipArchive } from './document-studio.js';
 
 const EMU_PER_PT = 12700;
 const EMU_PER_INCH = 914400;
@@ -110,6 +111,7 @@ export async function inspectPptxPreflight(bytes, meta = {}) {
   } catch {
     throw new Error('This file could not be opened as a valid PowerPoint (.pptx) package.');
   }
+  assertSafeZipArchive(zip);
 
   const presFile = zip.file('ppt/presentation.xml');
   if (!presFile) {

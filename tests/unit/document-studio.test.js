@@ -12,6 +12,8 @@ import {
   createDocumentQueue,
   createProcessingController,
   PROCESSING_STATES,
+  assertSafeZipArchive,
+  ZIP_SAFETY_LIMITS,
 } from '../../src/lib/calculators/document-studio.js';
 
 test('Document Studio: detects extensions, formats, and formats file sizes', () => {
@@ -86,4 +88,79 @@ test('Document Studio: processing controller lifecycle, duplicate guard, and can
   ctrl.reset();
   assert.equal(ctrl.getState(), PROCESSING_STATES.IDLE);
   assert.deepEqual(history, ['Validating', 'Ready', 'Processing', 'Cancelled', 'Idle']);
+});
+
+test('Document Studio: assertSafeZipArchive enforces entry, per-entry, and total uncompressed limits', () => {
+  const safeZip = {
+    files: {
+      'word/document.xml': { name: 'word/document.xml', dir: false, _data: { uncompressedSize: 1024 } },
+      'word/': { name: 'word/', dir: true },
+    },
+  };
+  const ok = assertSafeZipArchive(safeZip);
+  assert.equal(ok.entryCount, 2);
+  assert.equal(ok.totalUncompressedBytes, 1024);
+
+  const manyFiles = {};
+  for (let i = 0; i < 6; i++) {
+    manyFiles[`f${i}.xml`] = { name: `f${i}.xml`, dir: false, _data: { uncompressedSize: 10 } };
+  }
+  assert.throws(() => assertSafeZipArchive({ files: manyFiles }, { maxEntries: 5 }), /entry browser safety limit/i);
+
+  assert.throws(
+    () =>
+      assertSafeZipArchive(
+        { files: { 'bomb.xml': { name: 'bomb.xml', dir: false, _data: { uncompressedSize: ZIP_SAFETY_LIMITS.maxEntryBytes + 1 } } } },
+        {}
+      ),
+    /per-entry safety limit/i
+  );
+
+  assert.throws(
+    () =>
+      assertSafeZipArchive(
+        {
+          files: {
+            'a.xml': { name: 'a.xml', dir: false, _data: { uncompressedSize: 60 } },
+            'b.xml': { name: 'b.xml', dir: false, _data: { uncompressedSize: 60 } },
+          },
+        },
+        { maxTotalBytes: 100 }
+      ),
+    /browser safety limit/i
+  );
+
+  assert.throws(() => assertSafeZipArchive(null), /valid ZIP package/i);
+
+  // Missing uncompressed size metadata must be rejected
+  assert.throws(
+    () => assertSafeZipArchive({ files: { 'mystery.xml': { name: 'mystery.xml', dir: false, _data: {} } } }),
+    /missing uncompressed size metadata/i
+  );
+
+  // Invalid and non-finite size metadata must be rejected
+  assert.throws(
+    () => assertSafeZipArchive({ files: { 'neg.xml': { name: 'neg.xml', dir: false, _data: { uncompressedSize: -1 } } } }),
+    /invalid uncompressed size metadata/i
+  );
+  assert.throws(
+    () => assertSafeZipArchive({ files: { 'nan.xml': { name: 'nan.xml', dir: false, _data: { uncompressedSize: NaN } } } }),
+    /invalid uncompressed size metadata/i
+  );
+  assert.throws(
+    () => assertSafeZipArchive({ files: { 'inf.xml': { name: 'inf.xml', dir: false, _data: { uncompressedSize: Infinity } } } }),
+    /invalid uncompressed size metadata/i
+  );
+});
+
+test('Document Studio: assertSafeZipArchive rejects a real JSZip archive exceeding maxEntries', async () => {
+  const { default: JSZip } = await import('jszip');
+  const writer = new JSZip();
+  for (let i = 0; i < 6; i++) {
+    writer.file(`item-${i}.xml`, '<x/>');
+  }
+  const bytes = await writer.generateAsync({ type: 'uint8array' });
+  const loaded = await JSZip.loadAsync(bytes);
+  assert.throws(() => assertSafeZipArchive(loaded, { maxEntries: 5 }), /entry browser safety limit/i);
+  assert.equal(assertSafeZipArchive(loaded, { maxEntries: 10 }).entryCount, 6);
 });

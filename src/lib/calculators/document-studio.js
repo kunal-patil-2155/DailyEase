@@ -395,3 +395,56 @@ export function createProcessingController(onStateChange) {
     },
   };
 }
+
+export const ZIP_SAFETY_LIMITS = Object.freeze({
+  maxEntries: 1500,
+  maxEntryBytes: 50 * 1024 * 1024, // 50 MB uncompressed per entry
+  maxTotalBytes: 150 * 1024 * 1024, // 150 MB total uncompressed
+});
+
+/**
+ * Validate JSZip archive metadata BEFORE extracting XML, images, or media.
+ * Guards against ZIP-bomb-style browser memory exhaustion.
+ * @param {any} zip
+ * @param {{ maxEntries?: number, maxEntryBytes?: number, maxTotalBytes?: number }} [limits]
+ */
+export function assertSafeZipArchive(zip, limits = {}) {
+  const maxEntries = limits.maxEntries ?? ZIP_SAFETY_LIMITS.maxEntries;
+  const maxEntryBytes = limits.maxEntryBytes ?? ZIP_SAFETY_LIMITS.maxEntryBytes;
+  const maxTotalBytes = limits.maxTotalBytes ?? ZIP_SAFETY_LIMITS.maxTotalBytes;
+
+  if (!zip || typeof zip.files !== 'object' || zip.files === null) {
+    throw new Error('Archive could not be read as a valid ZIP package.');
+  }
+
+  const entries = Object.values(zip.files);
+  if (entries.length > maxEntries) {
+    throw new Error(`Archive contains ${entries.length} entries, exceeding the ${maxEntries}-entry browser safety limit.`);
+  }
+
+  let totalBytes = 0;
+  for (const entry of entries) {
+    if (!entry || entry.dir) continue;
+    const sizeMeta = entry._data?.uncompressedSize;
+    if (sizeMeta === undefined || sizeMeta === null) {
+      throw new Error(`Archive entry "${entry.name || 'unknown'}" is missing uncompressed size metadata.`);
+    }
+    const rawSize = Number(sizeMeta);
+    if (!Number.isFinite(rawSize) || rawSize < 0) {
+      throw new Error(`Archive entry "${entry.name || 'unknown'}" has invalid uncompressed size metadata.`);
+    }
+    if (rawSize > maxEntryBytes) {
+      throw new Error(
+        `Archive entry "${entry.name || 'unknown'}" expands to ${formatFileSize(rawSize)}, exceeding the ${formatFileSize(maxEntryBytes)} per-entry safety limit.`
+      );
+    }
+    totalBytes += rawSize;
+    if (totalBytes > maxTotalBytes) {
+      throw new Error(
+        `Archive uncompressed content exceeds the ${formatFileSize(maxTotalBytes)} browser safety limit.`
+      );
+    }
+  }
+
+  return { entryCount: entries.length, totalUncompressedBytes: totalBytes };
+}

@@ -4,6 +4,7 @@
  */
 
 import { createStoredZip } from './pdf-utils.js';
+import { assertSafeZipArchive } from './document-studio.js';
 
 const EMU_PER_PT = 12700;
 export const MAX_PPTX_SLIDES = 100;
@@ -107,6 +108,7 @@ export async function resolveOrderedSlidePaths(zip) {
 export async function parsePptx(bytes) {
   const JSZip = await loadJsZip();
   const zip = await JSZip.loadAsync(bytes);
+  assertSafeZipArchive(zip);
 
   let widthPt = 960;
   let heightPt = 540;

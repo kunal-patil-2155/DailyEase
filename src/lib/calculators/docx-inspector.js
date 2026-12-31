@@ -6,6 +6,7 @@
 
 import { loadJsZip } from './pptx-studio.js';
 import { serializeCsv } from './excel-studio.js';
+import { assertSafeZipArchive } from './document-studio.js';
 
 export const DOCX_INSPECT_LABELS = Object.freeze({
   HEALTHY: 'Healthy',
@@ -76,6 +77,7 @@ function formatFromFilename(name) {
 export async function inspectDocxStructure(bytes, fileMeta = {}) {
   const JSZip = await loadJsZip();
   const zip = await JSZip.loadAsync(bytes);
+  assertSafeZipArchive(zip);
 
   const docFile = zip.file('word/document.xml');
   if (!docFile) {
