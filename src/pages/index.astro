@@ -4,9 +4,10 @@ import Card from '../components/common/Card.astro';
 import ToolCard from '../components/common/ToolCard.astro';
 import AdSlot from '../components/monetization/AdSlot.astro';
 import { CATEGORIES } from '../data/categories.js';
-import { getFeaturedTools } from '../data/tools.js';
+import { getFeaturedTools, getLiveTools, getToolsByCategory } from '../data/tools.js';
 
 const featuredTools = getFeaturedTools();
+const liveToolCount = getLiveTools().length;
 const sortedCategories = [...CATEGORIES].sort((a, b) => a.order - b.order);
 ---
 
@@ -15,26 +16,45 @@ const sortedCategories = [...CATEGORIES].sort((a, b) => a.order - b.order);
   description="Free, privacy-conscious, local-first everyday calculators and utility tools built for India."
 >
   <meta slot="head" name="google-site-verification" content="5gFKfTOOPbbdFs93ohmRDjCEj_TW7cTgwFwQNJfHz1E" />
-  <!-- Hero Section -->
+  <!-- Compact Workspace Hero + Quick Access -->
   <section class="hero">
-    <div class="container hero-inner">
-      <p class="hero-eyebrow">Privacy-First Everyday Utilities</p>
-      <h1>Everyday problems.<br />One simple place to solve them.</h1>
-      <p class="hero-subtitle text-secondary">
-        Fast, distraction-free calculators and planners that run directly in your browser.
-        No sign-ups, no tracking, and zero clutter.
-      </p>
+    <div class="container hero-grid">
+      <div class="hero-main">
+        <p class="hero-eyebrow">Privacy-First Everyday Workspace</p>
+        <h1>Everyday utilities,<br />organized in one place.</h1>
+        <p class="hero-subtitle text-secondary">
+          {liveToolCount} fast calculators, PDF &amp; image tools, and planners that run 100% locally in your browser.
+        </p>
 
-      <div class="hero-actions">
-        <button type="button" class="btn btn-primary hero-search-btn" data-search-open>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"></circle>
-            <path d="m21 21-4.3-4.3"></path>
-          </svg>
-          Search Tools
-        </button>
-        <a href="/tools/" class="btn btn-secondary">Browse All Tools</a>
+        <div class="hero-actions">
+          <button type="button" class="btn btn-primary hero-search-btn" data-search-open>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+            </svg>
+            <span>Search {liveToolCount} tools &amp; calculators</span>
+            <kbd class="hero-kbd" aria-hidden="true">/</kbd>
+          </button>
+          <a href="/tools/" class="btn btn-secondary">Browse Directory</a>
+        </div>
       </div>
+
+      <aside class="hero-quick" aria-label="Quick Access">
+        <div class="card hero-quick-card" id="favorites">
+          <div class="hq-head">
+            <h2>Favorites</h2>
+            <span class="hq-hint">Pinned</span>
+          </div>
+          <div id="de-fav-list" class="hq-list"></div>
+        </div>
+        <div class="card hero-quick-card">
+          <div class="hq-head">
+            <h2>Recent Tools</h2>
+            <button type="button" id="de-clear-recent" class="btn btn-ghost" style="font-size:0.75rem;padding:2px 8px;">Clear</button>
+          </div>
+          <div id="de-recent-list" class="hq-list"></div>
+        </div>
+      </aside>
     </div>
   </section>
 
@@ -141,13 +161,19 @@ const sortedCategories = [...CATEGORIES].sort((a, b) => a.order - b.order);
       </div>
 
       <div class="grid grid-3">
-        {sortedCategories.map((cat) => (
-          <Card href={`/category/${cat.id}/`} class="category-card">
-            <h3>{cat.name}</h3>
-            <p class="text-secondary">{cat.description}</p>
-            <span class="category-link">Explore category &rarr;</span>
-          </Card>
-        ))}
+        {sortedCategories.map((cat) => {
+          const count = getToolsByCategory(cat.id).length;
+          return (
+            <Card href={`/category/${cat.id}/`} class="category-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <h3 style="margin:0;">{cat.name}</h3>
+                <span class="badge">{count} {count === 1 ? 'tool' : 'tools'}</span>
+              </div>
+              <p class="text-secondary">{cat.description}</p>
+              <span class="category-link">Explore category &rarr;</span>
+            </Card>
+          );
+        })}
       </div>
     </div>
   </section>
@@ -183,10 +209,89 @@ const sortedCategories = [...CATEGORIES].sort((a, b) => a.order - b.order);
 
 <style>
   .hero {
-    padding-block: var(--space-12) var(--space-10);
+    padding-block: var(--space-8) var(--space-6);
     border-bottom: 1px solid var(--color-border);
     background-color: var(--color-surface);
   }
+  .hero-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    margin-left: 4px;
+  }
+
+  .category-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+    align-items: center;
+  }
+
+  .hero-main {
+    text-align: center;
+  }
+
+  @media (min-width: 900px) {
+    .hero-grid {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    }
+    .hero-main {
+      text-align: left;
+    }
+    .hero-main .hero-subtitle {
+      margin-inline: 0;
+    }
+    .hero-main .hero-actions {
+      justify-content: flex-start;
+    }
+  }
+
+  .hero-quick {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .hero-quick-card {
+    padding: var(--space-4);
+  }
+
+  .hq-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--space-2);
+  }
+
+  .hq-head h2 {
+    font-size: 0.95rem;
+    margin: 0;
+  }
+
+  .hq-hint {
+    font-size: 0.75rem;
+    color: var(--color-text-secondary);
+  }
+
+  .hq-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 0.875rem;
+  }
+
   .hero-inner {
     max-width: 720px;
     margin-inline: auto;

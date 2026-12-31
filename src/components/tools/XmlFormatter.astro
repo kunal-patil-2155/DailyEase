@@ -1,0 +1,401 @@
+---
+/**
+ * Client-Side XML Formatter & Well-Formedness Inspector (100% Local, XXE-Safe)
+ */
+---
+
+<div id="xml-formatter" class="card" style="padding:16px;">
+  <div style="margin-bottom:12px;">
+    <h2 style="font-size:1.1rem;margin:0 0 4px;">XML Formatter &amp; Well-Formedness Inspector</h2>
+    <p class="field-hint" style="margin:0;">
+      Check XML well-formedness (via native <code>DOMParser</code>), format or minify XML, and inspect namespaces &amp; structure locally. Does not validate XSD/DTD schemas or fetch external entities.
+    </p>
+  </div>
+
+  <form id="xf-form" novalidate>
+    <div class="xf-toolbar">
+      <div class="field-group" style="margin:0;flex:1;min-width:210px;">
+        <label class="field-label" for="xf-file">Upload XML File (.xml) — Optional</label>
+        <input id="xf-file" type="file" accept=".xml,application/xml,text/xml" class="field-input" />
+      </div>
+      <div class="field-group" style="margin:0;min-width:150px;">
+        <label class="field-label" for="xf-indent">Indentation</label>
+        <select id="xf-indent" class="field-input">
+          <option value="2" selected>2 spaces</option>
+          <option value="4">4 spaces</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="xf-grid">
+      <div class="field-group" style="margin:0;">
+        <label class="field-label" for="xf-input">Input XML</label>
+        <textarea
+          id="xf-input"
+          class="field-input"
+          rows="16"
+          placeholder='<root xmlns:app="https://dailyease.local">&#10;  <item id="1">Hello</item>&#10;</root>'
+          style="font-family:var(--font-mono, monospace);font-size:0.86rem;line-height:1.5;resize:vertical;"
+        ></textarea>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+          <button type="submit" id="xf-format-btn" class="btn btn-primary">Format &amp; Validate</button>
+          <button type="button" id="xf-minify-btn" class="btn btn-secondary">Minify</button>
+          <button type="reset" id="xf-reset-btn" class="btn btn-ghost">Reset</button>
+        </div>
+        <div id="xf-err" class="alert alert-error" role="alert" hidden style="margin-top:10px;"></div>
+      </div>
+
+      <div class="field-group" style="margin:0;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+          <label class="field-label" for="xf-output" style="margin:0;">Formatted Output</label>
+          <strong id="xf-status" style="font-size:0.85rem;">Status: Ready</strong>
+        </div>
+        <textarea
+          id="xf-output"
+          class="field-input"
+          rows="16"
+          readonly
+          placeholder="Formatted or minified XML output will appear here..."
+          style="font-family:var(--font-mono, monospace);font-size:0.86rem;line-height:1.5;resize:vertical;"
+        ></textarea>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+          <button type="button" id="xf-copy-btn" class="btn btn-secondary" disabled>Copy Output</button>
+          <a id="xf-download" class="btn btn-secondary" download="formatted.xml" aria-disabled="true" hidden>Download .xml</a>
+        </div>
+        <p id="xf-mixed-note" class="field-hint" hidden style="margin:8px 0 0;"></p>
+      </div>
+    </div>
+  </form>
+
+  <section id="xf-inspector" hidden style="margin-top:16px;padding-top:14px;border-top:1px solid var(--color-border);">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+      <h3 style="font-size:1rem;margin:0;">XML Structural Inspector</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="xf-expand-all" class="btn btn-ghost">Expand Visible</button>
+        <button type="button" id="xf-collapse-all" class="btn btn-ghost">Collapse All</button>
+      </div>
+    </div>
+
+    <div id="xf-stats" class="result-rows" style="margin-bottom:12px;"></div>
+    <p id="xf-tree-notice" class="field-hint" hidden style="margin:0 0 8px;"></p>
+    <div id="xf-outline" class="xf-tree-box" role="region" aria-label="XML Structural Outline"></div>
+  </section>
+</div>
+
+<style>
+  .xf-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+    margin-bottom: 12px;
+  }
+  .xf-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .xf-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .xf-tree-box {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    padding: 12px;
+    max-height: 420px;
+    overflow: auto;
+    font-family: var(--font-mono, monospace);
+    font-size: 0.84rem;
+    line-height: 1.55;
+  }
+  :global(.xf-node) {
+    margin-left: 14px;
+  }
+  :global(.xf-node-root) {
+    margin-left: 0;
+  }
+  :global(.xf-summary) {
+    cursor: pointer;
+    list-style-position: outside;
+  }
+  :global(.xf-tag) {
+    color: var(--color-accent, #2563eb);
+    font-weight: 600;
+  }
+  :global(.xf-meta) {
+    color: var(--color-text-secondary);
+    font-size: 0.8rem;
+  }
+</style>
+
+<script>
+  import {
+    validateDocumentFile,
+    buildOutputFilename,
+    formatFileSize,
+    createProcessingController,
+  } from '../../lib/calculators/document-studio.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
+  import {
+    inspectAndFormatXml,
+    MAX_XML_BYTES,
+    MAX_XML_TREE_NODES,
+  } from '../../lib/calculators/xml-tools.js';
+
+  const root = document.getElementById('xml-formatter');
+  if (root) {
+    const form = document.getElementById('xf-form');
+    const fileInput = document.getElementById('xf-file');
+    const indentSelect = document.getElementById('xf-indent');
+    const inputEl = document.getElementById('xf-input');
+    const outputEl = document.getElementById('xf-output');
+    const errEl = document.getElementById('xf-err');
+    const statusEl = document.getElementById('xf-status');
+    const copyBtn = document.getElementById('xf-copy-btn');
+    const dlLink = document.getElementById('xf-download');
+    const minifyBtn = document.getElementById('xf-minify-btn');
+    const mixedNoteEl = document.getElementById('xf-mixed-note');
+    const inspectorEl = document.getElementById('xf-inspector');
+    const statsEl = document.getElementById('xf-stats');
+    const treeNoticeEl = document.getElementById('xf-tree-notice');
+    const outlineEl = document.getElementById('xf-outline');
+    const expandBtn = document.getElementById('xf-expand-all');
+    const collapseBtn = document.getElementById('xf-collapse-all');
+    const ctrl = createProcessingController();
+
+    let activeFilename = 'document.xml';
+    let downloadUrl = null;
+    let renderedNodes = 0;
+
+    const clearDownloadUrl = () => {
+      if (downloadUrl) {
+        URL.revokeObjectURL(downloadUrl);
+        downloadUrl = null;
+      }
+      dlLink.hidden = true;
+      dlLink.setAttribute('aria-disabled', 'true');
+      dlLink.removeAttribute('href');
+    };
+
+    const addStatRow = (label, value) => {
+      const row = document.createElement('div');
+      row.className = 'result-row';
+      const l = document.createElement('span');
+      l.className = 'result-row-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'result-row-value';
+      v.textContent = String(value);
+      row.append(l, v);
+      statsEl.appendChild(row);
+    };
+
+    const createOutlineNode = (node, isRoot = false) => {
+      if (renderedNodes >= MAX_XML_TREE_NODES) return null;
+      renderedNodes++;
+
+      if (node.type !== 'element') {
+        const div = document.createElement('div');
+        div.className = isRoot ? 'xf-node-root xf-meta' : 'xf-node xf-meta';
+        if (node.type === 'comment') div.textContent = `<!-- ${node.text.slice(0, 60)} -->`;
+        else if (node.type === 'cdata') div.textContent = `<![CDATA[ ${node.text.slice(0, 60)} ]]>`;
+        else if (node.type === 'pi') div.textContent = `<?${node.text}?>`;
+        else div.textContent = node.text.trim().slice(0, 80);
+        return div;
+      }
+
+      const childNodes = node.children.filter((c) => !(c.type === 'text' && !c.text.trim()));
+      const attrSummary =
+        node.attrs.length > 0
+          ? ` [${node.attrs.map((a) => `${a.name}="${a.value}"`).join(' ')}]`
+          : '';
+
+      if (childNodes.length === 0) {
+        const leaf = document.createElement('div');
+        leaf.className = isRoot ? 'xf-node-root' : 'xf-node';
+        const tag = document.createElement('span');
+        tag.className = 'xf-tag';
+        tag.textContent = `<${node.name}/>`;
+        leaf.appendChild(tag);
+        if (attrSummary) {
+          const meta = document.createElement('span');
+          meta.className = 'xf-meta';
+          meta.textContent = attrSummary;
+          leaf.appendChild(meta);
+        }
+        return leaf;
+      }
+
+      const details = document.createElement('details');
+      details.className = isRoot ? 'xf-node-root' : 'xf-node';
+
+      const summary = document.createElement('summary');
+      summary.className = 'xf-summary';
+      const tag = document.createElement('span');
+      tag.className = 'xf-tag';
+      tag.textContent = `<${node.name}>`;
+      const meta = document.createElement('span');
+      meta.className = 'xf-meta';
+      meta.textContent = `${attrSummary} (${childNodes.length} child${childNodes.length === 1 ? '' : 'ren'})`;
+      summary.append(tag, meta);
+      details.appendChild(summary);
+
+      const childrenWrap = document.createElement('div');
+      details.appendChild(childrenWrap);
+
+      let hydrated = false;
+      const hydrate = () => {
+        if (hydrated) return;
+        hydrated = true;
+        for (const ch of childNodes) {
+          const childEl = createOutlineNode(ch, false);
+          if (!childEl) {
+            treeNoticeEl.textContent = `Outline preview capped at ${MAX_XML_TREE_NODES} rendered nodes for browser responsiveness.`;
+            treeNoticeEl.hidden = false;
+            break;
+          }
+          childrenWrap.appendChild(childEl);
+        }
+      };
+
+      details.addEventListener('toggle', () => {
+        if (details.open) hydrate();
+      });
+
+      if (isRoot) {
+        details.open = true;
+        hydrate();
+      }
+
+      return details;
+    };
+
+    const runAction = (minify) => {
+      errEl.hidden = true;
+      mixedNoteEl.hidden = true;
+      if (!ctrl.startProcessing()) return;
+
+      const indent = Number(indentSelect.value) === 4 ? 4 : 2;
+      const res = inspectAndFormatXml(inputEl.value, { indent, minify });
+
+      if (!res.ok) {
+        statusEl.textContent = res.isEmpty ? 'Status: Empty' : 'Status: Invalid XML';
+        errEl.textContent = res.error;
+        errEl.hidden = false;
+        ctrl.fail(res.error);
+        return;
+      }
+
+      outputEl.value = res.formatted;
+      copyBtn.disabled = false;
+      statusEl.textContent = `Status: Well-formed XML (<${res.stats.rootElement}>)`;
+
+      if (res.hasMixedContent) {
+        mixedNoteEl.textContent =
+          'Mixed-content elements (text alongside child elements) preserved their original internal whitespace to avoid altering document content.';
+        mixedNoteEl.hidden = false;
+      }
+
+      clearDownloadUrl();
+      const blob = new Blob([res.formatted], { type: 'application/xml' });
+      downloadUrl = URL.createObjectURL(blob);
+      dlLink.href = downloadUrl;
+      dlLink.download = buildOutputFilename(
+        activeFilename,
+        minify ? 'minified' : 'formatted',
+        'xml'
+      );
+      dlLink.removeAttribute('aria-disabled');
+      dlLink.hidden = false;
+
+      const st = res.stats;
+      statsEl.replaceChildren();
+      addStatRow('Root Element', `<${st.rootElement}>`);
+      addStatRow(
+        'Namespaces',
+        st.namespaces.length > 0
+          ? st.namespaces.map((n) => `${n.prefix}: ${n.uri}`).join('; ')
+          : 'None'
+      );
+      addStatRow('Total Elements / Attributes', `${st.totalElements} / ${st.totalAttributes}`);
+      addStatRow('Comments / CDATA / PIs', `${st.commentCount} / ${st.cdataCount} / ${st.piCount}`);
+      addStatRow('Max Nesting Depth', st.maxDepth);
+      addStatRow('Input Size', formatFileSize(st.inputBytes));
+
+      renderedNodes = 0;
+      treeNoticeEl.hidden = true;
+      outlineEl.replaceChildren();
+      const rootElem = res.ast.find((n) => n.type === 'element');
+      if (rootElem) {
+        const nodeEl = createOutlineNode(rootElem, true);
+        if (nodeEl) outlineEl.appendChild(nodeEl);
+      }
+
+      inspectorEl.hidden = false;
+      ctrl.complete();
+    };
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const check = validateDocumentFile(file, ['xml']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      if (file.size > MAX_XML_BYTES) {
+        errEl.textContent = 'XML file exceeds the 10 MB browser limit.';
+        errEl.hidden = false;
+        return;
+      }
+      activeFilename = file.name || 'document.xml';
+      inputEl.value = await file.text();
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      runAction(false);
+    });
+
+    minifyBtn.addEventListener('click', () => {
+      runAction(true);
+    });
+
+    bindCopyButton(copyBtn, () => outputEl.value);
+
+    expandBtn.addEventListener('click', () => {
+      outlineEl.querySelectorAll('details').forEach((d) => {
+        d.open = true;
+      });
+    });
+
+    collapseBtn.addEventListener('click', () => {
+      Array.from(outlineEl.querySelectorAll('details')).forEach((d, i) => {
+        d.open = i === 0;
+      });
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      clearDownloadUrl();
+      activeFilename = 'document.xml';
+      outputEl.value = '';
+      copyBtn.disabled = true;
+      errEl.hidden = true;
+      mixedNoteEl.hidden = true;
+      inspectorEl.hidden = true;
+      statsEl.replaceChildren();
+      outlineEl.replaceChildren();
+      treeNoticeEl.hidden = true;
+      statusEl.textContent = 'Status: Ready';
+    });
+
+    window.addEventListener('pagehide', clearDownloadUrl);
+  }
+</script>

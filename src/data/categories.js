@@ -52,6 +52,48 @@ export const CATEGORIES = [
     icon: 'check-square',
     order: 6,
   },
+  {
+    id: 'pdf-tools',
+    name: 'PDF Tools',
+    description: 'Merge, split, compress, and convert PDFs and exam documents locally in your browser.',
+    icon: 'file-text',
+    order: 7,
+  },
+  {
+    id: 'word-docx-tools',
+    name: 'Word & DOCX Tools',
+    description: 'View Word (.docx) files, convert to PDF or plain text, and create DOCX documents.',
+    icon: 'file-text',
+    order: 8,
+  },
+  {
+    id: 'excel-csv-tools',
+    name: 'Excel & CSV Tools',
+    description: 'Inspect Excel (.xlsx) workbooks, convert to PDF or CSV, and build XLSX from CSV.',
+    icon: 'table',
+    order: 9,
+  },
+  {
+    id: 'powerpoint-tools',
+    name: 'PowerPoint Tools',
+    description: 'View PowerPoint (.pptx) slides, export to PDF or images, and build decks from images.',
+    icon: 'presentation',
+    order: 10,
+  },
+  {
+    id: 'text-markdown',
+    name: 'Text & Markdown',
+    description: 'Edit plain text and Markdown with live preview, and convert between Markdown and HTML.',
+    icon: 'file-text',
+    order: 11,
+  },
+  {
+    id: 'scanner-ocr',
+    name: 'Scanner & OCR',
+    description: 'Scan documents with your camera and extract English or Marathi text locally using OCR.',
+    icon: 'camera',
+    order: 12,
+  },
 ];
 
 /**

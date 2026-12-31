@@ -1,0 +1,254 @@
+---
+/**
+ * Client-Side Excel (.xlsx) to PDF Converter (SheetJS + pdf-lib, 100% Local)
+ */
+import DocumentWorkspace from '../common/DocumentWorkspace.astro';
+import DocumentTrustReport from '../common/DocumentTrustReport.astro';
+---
+
+<DocumentWorkspace
+  id="excel-to-pdf"
+  title="Excel to PDF Converter"
+  description="Convert Excel (.xlsx) worksheets into formatted PDF tables locally."
+  inputLabel="Upload Excel Workbook (.xlsx)"
+  accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  hint="Max 25 MB • Up to 2,000 rows per export • Complex formulas/charts are not rendered • 100% local"
+  resultLabel="Generated PDF"
+  emptyText="Upload an .xlsx file, choose orientation, and click Convert to PDF."
+>
+  <Fragment slot="settings">
+    <div style="display:grid;gap:10px;">
+      <div class="calc-row-inline">
+        <div class="field-group">
+          <label class="field-label" for="x2p-sheet">Worksheet</label>
+          <select id="x2p-sheet" class="field-select field-select-standalone" disabled>
+            <option value="">Upload workbook first</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="x2p-orient">Page Orientation</label>
+          <select id="x2p-orient" class="field-select field-select-standalone">
+            <option value="landscape" selected>Landscape (Recommended for tables)</option>
+            <option value="portrait">Portrait</option>
+          </select>
+        </div>
+      </div>
+      <div class="calc-row-inline" style="align-items:center;">
+        <div class="field-group" style="margin:0;">
+          <label class="field-label" for="x2p-val-mode">Cell Value Mode</label>
+          <select id="x2p-val-mode" class="field-select field-select-standalone">
+            <option value="formatted" selected>Formatted display values (dates, currency)</option>
+            <option value="raw">Raw stored values</option>
+          </select>
+        </div>
+        <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.88rem;cursor:pointer;margin-top:18px;">
+          <input type="checkbox" id="x2p-exclude-hidden" />
+          <span>Exclude hidden rows and columns</span>
+        </label>
+      </div>
+    </div>
+  </Fragment>
+
+  <Fragment slot="actions">
+    <button type="submit" id="excel-to-pdf-submit" class="btn btn-primary">Convert to PDF</button>
+    <button type="reset" class="btn btn-secondary">Reset</button>
+  </Fragment>
+
+  <Fragment slot="results">
+    <div class="result-rows">
+      <div class="result-row"><span class="result-row-label">Worksheet</span><span id="x2p-sheet-out" class="result-row-value">-</span></div>
+      <div class="result-row"><span class="result-row-label">PDF Pages</span><span id="x2p-pages" class="result-row-value">0</span></div>
+      <div class="result-row"><span class="result-row-label">PDF Size</span><span id="x2p-size" class="result-row-value">0 KB</span></div>
+    </div>
+    <div class="calc-actions">
+      <a id="x2p-download" class="btn btn-primary" download="spreadsheet.pdf">Download PDF</a>
+    </div>
+    <DocumentTrustReport id="excel-to-pdf" />
+  </Fragment>
+</DocumentWorkspace>
+
+<script>
+  import { validateDocumentFile, verifyOfficePackage, buildOutputFilename, formatFileSize, createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { loadXlsx, extractSheetRows, MAX_PDF_ROWS } from '../../lib/calculators/excel-studio.js';
+  import { loadPdfLib, validatePdfOutput } from '../../lib/calculators/pdf-utils.js';
+  import { PDF_THEME, toRgb, createPagedPdfContext } from '../../lib/calculators/pdf-design-system.js';
+  import { TRUST_STATUS, createTrustReport, renderTrustReport } from '../../lib/calculators/trust-report.js';
+
+  const root = document.getElementById('excel-to-pdf');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('excel-to-pdf-file');
+    const sheetSel = document.getElementById('x2p-sheet');
+    const orientSel = document.getElementById('x2p-orient');
+    const valModeSel = document.getElementById('x2p-val-mode');
+    const excludeHiddenCheck = document.getElementById('x2p-exclude-hidden');
+    const errEl = document.getElementById('excel-to-pdf-err');
+    const emptyEl = document.getElementById('excel-to-pdf-empty');
+    const resultsEl = document.getElementById('excel-to-pdf-results');
+    const dlLink = document.getElementById('x2p-download');
+    const submitBtn = document.getElementById('excel-to-pdf-submit');
+    const ctrl = createProcessingController();
+
+    let workbook = null;
+    let xlsxLib = null;
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      workbook = null;
+      sheetSel.disabled = true;
+      sheetSel.replaceChildren();
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const check = validateDocumentFile(file, ['xlsx']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      try {
+        const isXlsx = await verifyOfficePackage(file, 'xlsx');
+        if (!isXlsx) throw new Error('This file is not a valid Excel (.xlsx) workbook.');
+        xlsxLib = await loadXlsx();
+        workbook = xlsxLib.read(await file.arrayBuffer(), { type: 'array', cellStyles: true });
+        workbook.SheetNames.forEach((name) => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = name;
+          sheetSel.appendChild(opt);
+        });
+        sheetSel.disabled = false;
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to read Excel workbook.';
+        errEl.hidden = false;
+      }
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file || !workbook || !xlsxLib) {
+        errEl.textContent = 'Upload a valid .xlsx workbook first.';
+        errEl.hidden = false;
+        return;
+      }
+      if (!ctrl.startProcessing()) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Converting...';
+
+      try {
+        const sheetName = sheetSel.value || workbook.SheetNames[0];
+        const formatted = valModeSel.value === 'formatted';
+        const excludeHidden = excludeHiddenCheck.checked;
+        const extracted = extractSheetRows(xlsxLib, workbook.Sheets[sheetName], {
+          formatted,
+          excludeHidden,
+          maxRows: MAX_PDF_ROWS,
+        });
+        const rows = extracted.rows;
+        const maxCols = Math.max(1, rows.reduce((m, r) => Math.max(m, r.length), 0));
+
+        const { PDFDocument, StandardFonts, rgb } = await loadPdfLib();
+        const pdf = await PDFDocument.create();
+        const font = await pdf.embedFont(StandardFonts.Helvetica);
+        const boldFont = await pdf.embedFont(StandardFonts.HelveticaBold);
+        const pageSize = orientSel.value === 'landscape' ? [PDF_THEME.a4[1], PDF_THEME.a4[0]] : PDF_THEME.a4;
+        const ctx = createPagedPdfContext({ pdf, font, boldFont, rgb, pageSize });
+
+        const colW = ctx.contentW / maxCols;
+        const rowH = 18;
+        const isWinAnsi = (str) => {
+          try { font.widthOfTextAtSize(str, 8); return true; } catch { return false; }
+        };
+
+        const drawRow = (row, isHeader) => {
+          if (isHeader) {
+            ctx.page.drawRectangle({
+              x: ctx.margin,
+              y: ctx.y - rowH + 4,
+              width: ctx.contentW,
+              height: rowH,
+              color: toRgb(rgb, PDF_THEME.colors.primaryLight),
+            });
+          }
+          for (let c = 0; c < maxCols; c++) {
+            const rawText = String(row[c] ?? '').replace(/\s+/g, ' ').trim();
+            if (!rawText) continue;
+            const safeText = isWinAnsi(rawText) ? rawText : rawText.replace(/[^\x20-\x7E]/g, '?');
+            let clipped = safeText;
+            const f = isHeader ? boldFont : font;
+            while (clipped.length > 1 && f.widthOfTextAtSize(clipped, 8) > colW - 6) {
+              clipped = clipped.slice(0, -1);
+            }
+            ctx.page.drawText(clipped, {
+              x: ctx.margin + c * colW + 3,
+              y: ctx.y - 10,
+              size: 8,
+              font: f,
+              color: toRgb(rgb, PDF_THEME.colors.text),
+            });
+          }
+          ctx.y -= rowH;
+        };
+
+        if (rows.length === 0) {
+          ctx.page.drawText('Empty worksheet', { x: ctx.margin, y: ctx.y, size: 10, font, color: toRgb(rgb, PDF_THEME.colors.muted) });
+        } else {
+          rows.forEach((r, idx) => {
+            ctx.ensureSpace(rowH, () => {
+              if (idx > 0 && rows[0]) drawRow(rows[0], true);
+            });
+            drawRow(r, idx === 0);
+          });
+        }
+
+        ctx.applyFooters(`DailyEase Excel to PDF • ${sheetName}`);
+        const outBytes = await pdf.save();
+        if (!validatePdfOutput(outBytes)) throw new Error('Generated PDF failed validation.');
+
+        ctrl.cleanupUrls();
+        const url = ctrl.trackUrl(URL.createObjectURL(new Blob([outBytes], { type: 'application/pdf' })));
+        dlLink.href = url;
+        dlLink.download = buildOutputFilename(file.name, sheetName, 'pdf');
+
+        document.getElementById('x2p-sheet-out').textContent = sheetName;
+        document.getElementById('x2p-pages').textContent = String(ctx.pages.length);
+        document.getElementById('x2p-size').textContent = formatFileSize(outBytes.length);
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        renderTrustReport(document.getElementById('excel-to-pdf-trust'), createTrustReport({
+          status: TRUST_STATUS.PARTIALLY_VERIFIED,
+          summary: `Exported worksheet "${sheetName}" to PDF locally.`,
+          sourceMetrics: [
+            { label: 'Rows', value: rows.length },
+            { label: 'Columns', value: maxCols },
+            { label: 'Value Mode', value: formatted ? 'Formatted' : 'Raw' },
+            ...(excludeHidden
+              ? [{ label: 'Excluded Hidden', value: `${extracted.excludedRowCount}r / ${extracted.excludedColCount}c` }]
+              : []),
+          ],
+          outputMetrics: [{ label: 'PDF Pages', value: ctx.pages.length }],
+          limitations: ['Charts, comments, hyperlinks, and live formula recalculation are not supported; cached values are rendered.'],
+        }));
+        ctrl.complete();
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to convert Excel workbook to PDF.';
+        errEl.hidden = false;
+        ctrl.fail();
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Convert to PDF';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      workbook = null;
+      sheetSel.disabled = true;
+      sheetSel.replaceChildren();
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+  }
+</script>

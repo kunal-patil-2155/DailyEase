@@ -6,6 +6,8 @@ import '../styles/components.css';
 import Header from '../components/common/Header.astro';
 import Footer from '../components/common/Footer.astro';
 import SearchModal from '../components/common/SearchModal.astro';
+import WorkspaceSidebar from '../components/common/WorkspaceSidebar.astro';
+import MobileBottomNav from '../components/common/MobileBottomNav.astro';
 
 /**
  * Global HTML Shell Layout
@@ -69,10 +71,14 @@ const canonical = canonicalUrl || new URL(Astro.url.pathname, Astro.site).toStri
   <body>
     <a href="#main-content" class="skip-link">Skip to main content</a>
     <Header />
-    <main id="main-content">
-      <slot />
-    </main>
+    <div class="app-workspace">
+      <WorkspaceSidebar />
+      <main id="main-content">
+        <slot />
+      </main>
+    </div>
     <Footer />
+    <MobileBottomNav />
     <SearchModal />
   <div id="pwa-offline-banner" role="status" hidden style="padding:0.5rem 1rem;text-align:center;font-size:0.875rem;background:var(--color-surface);border-top:1px solid var(--color-border);">
     Offline — using saved resources

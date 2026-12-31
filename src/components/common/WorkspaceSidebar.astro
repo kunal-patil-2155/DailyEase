@@ -1,0 +1,139 @@
+---
+import { CATEGORIES } from '../../data/categories.js';
+
+const pathname = Astro.url.pathname;
+const isActive = (href) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
+---
+
+<aside id="workspace-sidebar" class="workspace-sidebar" aria-label="Workspace navigation">
+  <div class="ws-top">
+    <span class="ws-label">Workspace</span>
+    <button
+      type="button"
+      id="ws-collapse-btn"
+      class="btn btn-ghost ws-collapse-btn"
+      aria-label="Collapse workspace sidebar"
+      aria-expanded="true"
+      title="Collapse sidebar"
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M15 18l-6-6 6-6"></path>
+      </svg>
+    </button>
+  </div>
+
+  <nav class="ws-nav" aria-label="Workspace sections">
+    <a href="/" class={`ws-link ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined} title="Home">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+      <span class="ws-text">Home</span>
+    </a>
+    <a href="/tools/" class={`ws-link ${isActive('/tools/') ? 'is-active' : ''}`} aria-current={isActive('/tools/') ? 'page' : undefined} title="Explore Tools">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+      <span class="ws-text">Explore Tools</span>
+    </a>
+    <a href="/guides/" class={`ws-link ${isActive('/guides/') ? 'is-active' : ''}`} aria-current={isActive('/guides/') ? 'page' : undefined} title="Guides">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+      <span class="ws-text">Guides</span>
+    </a>
+  </nav>
+
+  <div class="ws-group">
+    <div class="ws-group-title">Categories</div>
+    <nav class="ws-nav" aria-label="Tool categories">
+      {CATEGORIES.map((cat) => {
+        const href = `/category/${cat.id}/`;
+        const active = isActive(href);
+        return (
+          <a href={href} class={`ws-link ${active ? 'is-active' : ''}`} aria-current={active ? 'page' : undefined} title={cat.name}>
+            <span class="ws-dot" aria-hidden="true"></span>
+            <span class="ws-text">{cat.name}</span>
+          </a>
+        );
+      })}
+    </nav>
+  </div>
+
+  <div class="ws-group ws-personalization">
+    <div class="ws-group-head">
+      <span class="ws-group-title">Recent</span>
+      <button type="button" id="ws-clear-recent" class="ws-clear-btn" hidden>Clear</button>
+    </div>
+    <div id="ws-recent-list" class="ws-mini-list">
+      <span class="ws-empty">No recent tools yet</span>
+    </div>
+  </div>
+
+  <div class="ws-group ws-personalization">
+    <div class="ws-group-title">Favorites</div>
+    <div id="ws-fav-list" class="ws-mini-list">
+      <span class="ws-empty">No favorites yet</span>
+    </div>
+  </div>
+</aside>
+
+<script>
+  import { getRecentTools, clearRecentTools, getFavoriteTools } from '../../lib/utils/personalization.js';
+
+  const sidebar = document.getElementById('workspace-sidebar');
+  const collapseBtn = document.getElementById('ws-collapse-btn');
+  const recentList = document.getElementById('ws-recent-list');
+  const clearBtn = document.getElementById('ws-clear-recent');
+  const favList = document.getElementById('ws-fav-list');
+
+  if (sidebar && collapseBtn) {
+    const COLLAPSE_KEY = 'de_sidebar_collapsed';
+    const applyState = (collapsed) => {
+      sidebar.classList.toggle('is-collapsed', collapsed);
+      collapseBtn.setAttribute('aria-expanded', String(!collapsed));
+      collapseBtn.setAttribute('aria-label', collapsed ? 'Expand workspace sidebar' : 'Collapse workspace sidebar');
+      collapseBtn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    };
+    try {
+      applyState(window.localStorage.getItem(COLLAPSE_KEY) === '1');
+    } catch {}
+    collapseBtn.addEventListener('click', () => {
+      const next = !sidebar.classList.contains('is-collapsed');
+      applyState(next);
+      try {
+        window.localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0');
+      } catch {}
+    });
+  }
+
+  const renderMiniList = (container, items, emptyText) => {
+    if (!container) return;
+    container.replaceChildren();
+    if (!items || items.length === 0) {
+      const span = document.createElement('span');
+      span.className = 'ws-empty';
+      span.textContent = emptyText;
+      container.appendChild(span);
+      return;
+    }
+    items.slice(0, 5).forEach((item) => {
+      const a = document.createElement('a');
+      a.href = item.url;
+      a.className = 'ws-link ws-link--mini';
+      a.title = item.name || item.slug;
+      const txt = document.createElement('span');
+      txt.className = 'ws-text';
+      txt.textContent = item.name || item.slug;
+      a.appendChild(txt);
+      container.appendChild(a);
+    });
+  };
+
+  const refreshSidebarLists = () => {
+    const recent = getRecentTools();
+    renderMiniList(recentList, recent, 'No recent tools yet');
+    if (clearBtn) clearBtn.hidden = recent.length === 0;
+    renderMiniList(favList, getFavoriteTools(), 'No favorites yet');
+  };
+
+  refreshSidebarLists();
+  clearBtn?.addEventListener('click', () => {
+    clearRecentTools();
+    refreshSidebarLists();
+  });
+  window.addEventListener('de:personalization-updated', refreshSidebarLists);
+</script>

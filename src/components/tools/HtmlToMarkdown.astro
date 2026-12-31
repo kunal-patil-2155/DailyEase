@@ -1,0 +1,110 @@
+---
+/**
+ * Client-Side HTML to Markdown Converter (100% Local, Sanitized)
+ */
+---
+
+<div class="calc-layout" id="html-to-md">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="h2m-file">Optional: Load .html File</label>
+      <input id="h2m-file" type="file" accept=".html,.htm,text/html" class="field-input" />
+    </div>
+    <div class="field-group">
+      <label class="field-label" for="h2m-input">HTML Input</label>
+      <textarea id="h2m-input" class="field-input" rows="10" placeholder="<h1>Hello</h1><p>Paste HTML here...</p>" aria-describedby="h2m-err" style="font-family:var(--font-mono, monospace);font-size:0.86rem;"></textarea>
+      <p id="h2m-err" class="field-error" role="alert" hidden></p>
+    </div>
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Convert to Markdown</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Generated Markdown">
+    <div id="h2m-empty" class="result-empty">Paste HTML or upload an .html file, then click Convert to Markdown.</div>
+    <div id="h2m-results" hidden>
+      <div class="field-group">
+        <label class="field-label" for="h2m-output">Markdown Output</label>
+        <textarea id="h2m-output" class="field-input" rows="10" readonly style="font-family:var(--font-mono, monospace);font-size:0.84rem;"></textarea>
+      </div>
+      <div class="calc-actions">
+        <button type="button" id="h2m-copy" class="btn btn-secondary">Copy Markdown</button>
+        <a id="h2m-download" class="btn btn-primary" download="document.md">Download .md</a>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { htmlToMarkdown, MAX_TEXT_BYTES } from '../../lib/calculators/text-markdown.js';
+  import { buildOutputFilename, createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('html-to-md');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('h2m-file');
+    const textInput = document.getElementById('h2m-input');
+    const outArea = document.getElementById('h2m-output');
+    const errEl = document.getElementById('h2m-err');
+    const emptyEl = document.getElementById('h2m-empty');
+    const resultsEl = document.getElementById('h2m-results');
+    const copyBtn = document.getElementById('h2m-copy');
+    const dlLink = document.getElementById('h2m-download');
+    const ctrl = createProcessingController();
+    let loadedName = 'document.html';
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      if (!/\.(html|htm)$/i.test(file.name || '')) {
+        errEl.textContent = 'Please select a valid .html or .htm file.';
+        errEl.hidden = false;
+        fileInput.value = '';
+        return;
+      }
+      if (file.size > MAX_TEXT_BYTES) {
+        errEl.textContent = 'File exceeds 10 MB limit.';
+        errEl.hidden = false;
+        fileInput.value = '';
+        return;
+      }
+      loadedName = file.name;
+      textInput.value = await file.text();
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      if (!textInput.value.trim()) {
+        errEl.textContent = 'Enter HTML or upload an .html file first.';
+        errEl.hidden = false;
+        return;
+      }
+      const md = htmlToMarkdown(textInput.value);
+      outArea.value = md;
+
+      ctrl.cleanupUrls();
+      dlLink.href = ctrl.trackUrl(URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' })));
+      dlLink.download = buildOutputFilename(loadedName, '', 'md');
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    bindCopyButton(copyBtn, () => outArea.value);
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      loadedName = 'document.html';
+      outArea.value = '';
+      dlLink.removeAttribute('href');
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+
+    window.addEventListener('pagehide', () => ctrl.cleanupUrls());
+  }
+</script>

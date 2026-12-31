@@ -1,0 +1,224 @@
+---
+/**
+ * Client-Side PDF Health Inspector (pdfjs-dist, 100% Local)
+ * Structural & metadata inspection only — not an antivirus or malware scanner.
+ */
+import DocumentWorkspace from '../common/DocumentWorkspace.astro';
+---
+
+<DocumentWorkspace
+  id="pdf-health"
+  title="PDF Health Inspector"
+  description="Inspect PDF metadata, page dimensions, text/image coverage, and structural warnings locally."
+  inputLabel="Upload PDF to Inspect"
+  accept=".pdf,application/pdf"
+  hint="Max 50 MB • Up to 150 pages • Structural & metadata check only (not a malware scanner) • 100% local"
+  resultLabel="PDF Health Report"
+  emptyText="Upload a PDF file and click Inspect PDF."
+>
+  <Fragment slot="actions">
+    <button type="submit" id="pdf-health-submit" class="btn btn-primary">Inspect PDF</button>
+    <button type="reset" class="btn btn-secondary">Reset</button>
+  </Fragment>
+
+  <Fragment slot="results">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+      <strong id="phi-status-label">Status: -</strong>
+      <a id="phi-json-download" class="btn btn-secondary" download="pdf-health-report.json">Download JSON Report</a>
+    </div>
+    <p class="field-hint" style="margin:0 0 12px;">
+      Structural inspection only — this tool checks PDF structure and metadata and is not an antivirus or security scanner.
+    </p>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Document Information</h3>
+    <div id="phi-doc-info" class="result-rows" style="margin-bottom:12px;"></div>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Detected Warnings &amp; Notes</h3>
+    <ul id="phi-warnings" style="margin:0 0 12px;padding-left:18px;display:grid;gap:4px;font-size:0.86rem;"></ul>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Page-by-Page Analysis</h3>
+    <div style="overflow-x:auto;border:1px solid var(--color-border);border-radius:var(--radius-md);margin-bottom:12px;">
+      <table id="phi-pages-table" style="width:100%;border-collapse:collapse;font-size:0.82rem;">
+        <thead>
+          <tr>
+            <th>Page</th>
+            <th>Size (pt)</th>
+            <th>Orientation</th>
+            <th>Text Chars</th>
+            <th>Images</th>
+            <th>Links</th>
+            <th>Classification</th>
+          </tr>
+        </thead>
+        <tbody id="phi-pages-body"></tbody>
+      </table>
+    </div>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Inspection Limitations (Not inspected)</h3>
+    <ul id="phi-limits" style="margin:0;padding-left:18px;display:grid;gap:4px;font-size:0.84rem;color:var(--color-text-secondary);"></ul>
+  </Fragment>
+</DocumentWorkspace>
+
+<style>
+  #pdf-health .result-panel,
+  #pdf-health .calc-form {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #phi-pages-table th,
+  #phi-pages-table td {
+    border: 1px solid var(--color-border);
+    padding: 5px 8px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  #phi-pages-table th {
+    background: var(--color-bg-subtle, rgba(148, 163, 184, 0.12));
+  }
+</style>
+
+<script>
+  import { validatePdfFile, validatePdfPageCount } from '../../lib/calculators/file-safety.js';
+  import { loadPdfJs, formatPdfError } from '../../lib/calculators/pdf-utils.js';
+  import { createProcessingController, buildOutputFilename, formatFileSize } from '../../lib/calculators/document-studio.js';
+  import { inspectPdfHealth } from '../../lib/calculators/pdf-health.js';
+
+  const root = document.getElementById('pdf-health');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('pdf-health-file');
+    const errEl = document.getElementById('pdf-health-err');
+    const emptyEl = document.getElementById('pdf-health-empty');
+    const resultsEl = document.getElementById('pdf-health-results');
+    const progressEl = document.getElementById('pdf-health-progress');
+    const statusEl = document.getElementById('phi-status-label');
+    const docInfoEl = document.getElementById('phi-doc-info');
+    const warningsEl = document.getElementById('phi-warnings');
+    const pagesBodyEl = document.getElementById('phi-pages-body');
+    const limitsEl = document.getElementById('phi-limits');
+    const jsonLink = document.getElementById('phi-json-download');
+    const submitBtn = document.getElementById('pdf-health-submit');
+
+    const ctrl = createProcessingController(({ detail }) => {
+      progressEl.textContent = detail || '';
+      progressEl.hidden = !detail;
+    });
+
+    const addRow = (label, value) => {
+      const row = document.createElement('div');
+      row.className = 'result-row';
+      const l = document.createElement('span');
+      l.className = 'result-row-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'result-row-value';
+      v.textContent = String(value);
+      row.append(l, v);
+      docInfoEl.appendChild(row);
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      const check = validatePdfFile(file);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      if (!ctrl.startProcessing('Inspecting PDF structure...')) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Inspecting...';
+
+      try {
+        const pdfjsLib = await loadPdfJs();
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const report = await inspectPdfHealth(bytes, { name: file.name, size: file.size }, pdfjsLib);
+        const pageCheck = validatePdfPageCount(report.documentInfo.pageCount);
+        if (!pageCheck.ok) throw new Error(pageCheck.error);
+
+        statusEl.textContent = `Status: ${report.status}`;
+        docInfoEl.replaceChildren();
+        addRow('Filename', report.documentInfo.filename);
+        addRow('File Size', formatFileSize(report.documentInfo.fileSizeBytes));
+        addRow('Page Count', report.documentInfo.pageCount);
+        addRow('PDF Version', report.documentInfo.pdfVersion);
+        addRow('Title', report.documentInfo.title || 'Missing');
+        addRow('Author', report.documentInfo.author || 'Missing');
+        addRow('Bookmarks / Outline', report.documentInfo.outlineItems);
+        addRow('Encryption', report.documentInfo.encrypted ? 'Encrypted' : 'None detected');
+
+        warningsEl.replaceChildren();
+        if (report.warnings.length === 0) {
+          const li = document.createElement('li');
+          li.textContent = 'Healthy: No structural warnings detected.';
+          warningsEl.appendChild(li);
+        } else {
+          report.warnings.forEach((w) => {
+            const li = document.createElement('li');
+            const b = document.createElement('strong');
+            b.textContent = `[${w.label}] `;
+            li.append(b, document.createTextNode(w.message));
+            warningsEl.appendChild(li);
+          });
+        }
+
+        pagesBodyEl.replaceChildren();
+        report.pages.forEach((p) => {
+          const tr = document.createElement('tr');
+          const cls = p.isApparentlyBlank ? 'Apparently Blank' : p.isImageOnly ? 'Image / Scanned' : 'Text Extractable';
+          [
+            p.pageNumber,
+            `${p.widthPt} × ${p.heightPt}`,
+            p.orientation,
+            p.textChars,
+            p.imageCount,
+            p.linkCount,
+            cls,
+          ].forEach((val) => {
+            const td = document.createElement('td');
+            td.textContent = String(val);
+            tr.appendChild(td);
+          });
+          pagesBodyEl.appendChild(tr);
+        });
+
+        limitsEl.replaceChildren();
+        report.notInspected.forEach((item) => {
+          const li = document.createElement('li');
+          li.textContent = item;
+          limitsEl.appendChild(li);
+        });
+
+        ctrl.cleanupUrls();
+        jsonLink.href = ctrl.trackUrl(
+          URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }))
+        );
+        jsonLink.download = buildOutputFilename(file.name, 'health-report', 'json');
+
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        ctrl.complete('');
+      } catch (err) {
+        errEl.textContent = formatPdfError(err, 'Unable to inspect this PDF.');
+        errEl.hidden = false;
+        ctrl.fail('');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Inspect PDF';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      docInfoEl.replaceChildren();
+      warningsEl.replaceChildren();
+      pagesBodyEl.replaceChildren();
+      limitsEl.replaceChildren();
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+  }
+</script>

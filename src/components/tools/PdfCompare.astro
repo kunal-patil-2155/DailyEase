@@ -1,0 +1,199 @@
+---
+/**
+ * Client-Side PDF Compare (pdfjs-dist, 100% Local)
+ */
+---
+
+<div class="calc-layout" id="pdf-compare">
+  <form class="card calc-form" novalidate style="min-width:0;max-width:100%;">
+    <div class="field-group">
+      <label class="field-label" for="pcmp-file-a">PDF A (Original)</label>
+      <input id="pcmp-file-a" type="file" accept=".pdf,application/pdf" class="field-input" aria-describedby="pcmp-err" />
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="pcmp-file-b">PDF B (Updated)</label>
+      <input id="pcmp-file-b" type="file" accept=".pdf,application/pdf" class="field-input" aria-describedby="pcmp-err" />
+      <p id="pcmp-hint" class="field-hint" style="margin-top:6px;">Max 50 MB each • Up to 150 pages • Compares text, dimensions &amp; metadata locally • 100% private</p>
+      <p id="pcmp-err" class="field-error" role="alert" hidden></p>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" id="pcmp-submit" class="btn btn-primary">Compare PDFs</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="PDF Comparison Result" style="min-width:0;max-width:100%;">
+    <div id="pcmp-empty" class="result-empty">Upload PDF A and PDF B, then click Compare PDFs.</div>
+    <div id="pcmp-results" hidden>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+        <strong id="pcmp-overall">-</strong>
+        <a id="pcmp-json" class="btn btn-secondary" download="pdf-compare-report.json">Download JSON</a>
+      </div>
+      <p class="field-hint" style="margin:0 0 12px;">
+        Compares extracted text, dimensions, orientation, rotation, and metadata. Image-only pages cannot be text-diffed.
+      </p>
+
+      <div id="pcmp-summary" class="result-rows" style="margin-bottom:12px;"></div>
+      <div id="pcmp-meta-diffs" style="margin-bottom:12px;"></div>
+      <div id="pcmp-pages" style="display:grid;gap:10px;"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { validatePdfFile, validatePdfPageCount } from '../../lib/calculators/file-safety.js';
+  import { loadPdfJs, formatPdfError } from '../../lib/calculators/pdf-utils.js';
+  import { createProcessingController, formatFileSize } from '../../lib/calculators/document-studio.js';
+  import { comparePdfDocuments } from '../../lib/calculators/pdf-compare.js';
+
+  const root = document.getElementById('pdf-compare');
+  if (root) {
+    const form = root.querySelector('form');
+    const inputA = document.getElementById('pcmp-file-a');
+    const inputB = document.getElementById('pcmp-file-b');
+    const errEl = document.getElementById('pcmp-err');
+    const emptyEl = document.getElementById('pcmp-empty');
+    const resultsEl = document.getElementById('pcmp-results');
+    const overallEl = document.getElementById('pcmp-overall');
+    const summaryEl = document.getElementById('pcmp-summary');
+    const metaEl = document.getElementById('pcmp-meta-diffs');
+    const pagesEl = document.getElementById('pcmp-pages');
+    const jsonLink = document.getElementById('pcmp-json');
+    const submitBtn = document.getElementById('pcmp-submit');
+    const ctrl = createProcessingController();
+
+    const addSummaryRow = (label, value) => {
+      const row = document.createElement('div');
+      row.className = 'result-row';
+      const l = document.createElement('span');
+      l.className = 'result-row-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'result-row-value';
+      v.textContent = String(value);
+      row.append(l, v);
+      summaryEl.appendChild(row);
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const fA = inputA.files?.[0];
+      const fB = inputB.files?.[0];
+      const checkA = validatePdfFile(fA);
+      if (!checkA.ok) { errEl.textContent = `PDF A: ${checkA.error}`; errEl.hidden = false; return; }
+      const checkB = validatePdfFile(fB);
+      if (!checkB.ok) { errEl.textContent = `PDF B: ${checkB.error}`; errEl.hidden = false; return; }
+
+      if (!ctrl.startProcessing()) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Comparing...';
+
+      try {
+        const pdfjsLib = await loadPdfJs();
+        const [bytesA, bytesB] = await Promise.all([
+          new Uint8Array(await fA.arrayBuffer()),
+          new Uint8Array(await fB.arrayBuffer()),
+        ]);
+        const report = await comparePdfDocuments(
+          bytesA,
+          { name: fA.name, size: fA.size },
+          bytesB,
+          { name: fB.name, size: fB.size },
+          pdfjsLib
+        );
+        const pCheckA = validatePdfPageCount(report.docA.pageCount);
+        if (!pCheckA.ok) throw new Error(`PDF A: ${pCheckA.error}`);
+        const pCheckB = validatePdfPageCount(report.docB.pageCount);
+        if (!pCheckB.ok) throw new Error(`PDF B: ${pCheckB.error}`);
+
+        overallEl.textContent = report.overallStatus;
+        summaryEl.replaceChildren();
+        addSummaryRow('PDF A', `${report.docA.filename} (${report.docA.pageCount} pg • ${formatFileSize(report.docA.fileSizeBytes)})`);
+        addSummaryRow('PDF B', `${report.docB.filename} (${report.docB.pageCount} pg • ${formatFileSize(report.docB.fileSizeBytes)})`);
+        addSummaryRow(
+          'Page Counts',
+          `Added: ${report.counts.added} • Removed: ${report.counts.removed} • Modified: ${report.counts.modified} • Unchanged: ${report.counts.unchanged} • Unable: ${report.counts.unable}`
+        );
+
+        metaEl.replaceChildren();
+        if (report.metadataDiffs.length > 0) {
+          const h = document.createElement('h3');
+          h.style.cssText = 'font-size:0.92rem;margin:0 0 6px;';
+          h.textContent = 'Metadata Differences';
+          const ul = document.createElement('ul');
+          ul.style.cssText = 'margin:0;padding-left:18px;font-size:0.84rem;';
+          report.metadataDiffs.forEach((d) => {
+            const li = document.createElement('li');
+            li.textContent = `${d.field}: "${d.a}" → "${d.b}"`;
+            ul.appendChild(li);
+          });
+          metaEl.append(h, ul);
+        }
+
+        pagesEl.replaceChildren();
+        report.pages.forEach((p) => {
+          const card = document.createElement('div');
+          card.style.cssText = 'padding:10px;border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:0.84rem;';
+          const top = document.createElement('div');
+          top.style.cssText = 'display:flex;justify-content:space-between;gap:8px;font-weight:600;margin-bottom:4px;flex-wrap:wrap;';
+          const title = document.createElement('span');
+          title.textContent = `Page ${p.pageNumber}`;
+          const st = document.createElement('span');
+          st.textContent = p.status;
+          top.append(title, st);
+          card.appendChild(top);
+
+          const note = document.createElement('p');
+          note.className = 'field-hint';
+          note.style.margin = '0 0 4px';
+          note.textContent = p.dimensionChanged
+            ? `${p.note} (${p.aDims || 'none'} → ${p.bDims || 'none'})`
+            : p.note;
+          card.appendChild(note);
+
+          if (p.removedLines.length > 0) {
+            const rem = document.createElement('div');
+            rem.style.cssText = 'color:var(--color-danger, #DC2626);margin-top:4px;white-space:pre-wrap;';
+            rem.textContent = p.removedLines.map((l) => `- ${l}`).join('\n');
+            card.appendChild(rem);
+          }
+          if (p.addedLines.length > 0) {
+            const add = document.createElement('div');
+            add.style.cssText = 'color:var(--color-success, #16A34A);margin-top:4px;white-space:pre-wrap;';
+            add.textContent = p.addedLines.map((l) => `+ ${l}`).join('\n');
+            card.appendChild(add);
+          }
+          pagesEl.appendChild(card);
+        });
+
+        ctrl.cleanupUrls();
+        jsonLink.href = ctrl.trackUrl(
+          URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }))
+        );
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        ctrl.complete();
+      } catch (err) {
+        errEl.textContent = formatPdfError(err, 'Unable to compare these PDFs.');
+        errEl.hidden = false;
+        ctrl.fail();
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Compare PDFs';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      summaryEl.replaceChildren();
+      metaEl.replaceChildren();
+      pagesEl.replaceChildren();
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+  }
+</script>

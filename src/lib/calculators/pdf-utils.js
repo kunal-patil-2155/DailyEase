@@ -3,7 +3,8 @@
  */
 
 /**
- * Parse 1-based page range string (e.g. "1, 3-5") into sorted unique 0-based page indices.
+ * Parse 1-based page range string (e.g. "1, 3-5") into unique 0-based page indices
+ * preserving the user-entered order.
  * @param {string} input
  * @param {number} totalPages
  * @returns {number[] | null}
@@ -33,7 +34,7 @@ export function parsePageRanges(input, totalPages) {
     }
   }
 
-  return [...indices].sort((a, b) => a - b);
+  return [...indices];
 }
 
 /**
@@ -116,4 +117,171 @@ export function formatPdfError(err, fallback = 'Unable to process this PDF.') {
     return 'This file is not a valid or readable PDF.';
   }
   return msg || fallback;
+}
+
+/**
+ * Safely destroy a PDF.js document instance to free worker memory.
+ * @param {any} doc
+ */
+export async function destroyPdfJsDoc(doc) {
+  if (!doc) return;
+  try {
+    if (typeof doc.destroy === 'function') {
+      await doc.destroy();
+    } else if (typeof doc.cleanup === 'function') {
+      doc.cleanup();
+    }
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+/**
+ * Release a temporary HTMLCanvasElement's backing store.
+ * @param {HTMLCanvasElement | null | undefined} canvas
+ */
+export function releaseCanvas(canvas) {
+  if (!canvas) return;
+  try {
+    canvas.width = 0;
+    canvas.height = 0;
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+/**
+ * Revoke an array (or single) of Object URLs safely.
+ * @param {string[] | string | null | undefined} urls
+ */
+export function revokeObjectUrls(urls) {
+  if (!urls) return;
+  const list = Array.isArray(urls) ? urls : [urls];
+  for (const url of list) {
+    if (typeof url === 'string' && url) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }
+}
+
+/**
+ * Build a zero-padded archive filename like "document-page-001.jpg".
+ * @param {string} baseName
+ * @param {number} pageNum
+ * @param {string} ext
+ * @returns {string}
+ */
+export function buildZipEntryName(baseName, pageNum, ext) {
+  const cleanBase = String(baseName || 'document')
+    .replace(/\.pdf$/i, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'document';
+  const padded = String(pageNum).padStart(3, '0');
+  const cleanExt = String(ext || 'jpg').replace(/^\./, '');
+  return `${cleanBase}-page-${padded}.${cleanExt}`;
+}
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/**
+ * Create a standard store-only (uncompressed) ZIP archive in memory.
+ * Ideal for already-compressed JPG/PNG images with zero external dependencies.
+ * @param {{ name: string, data: Uint8Array }[]} entries
+ * @returns {Uint8Array}
+ */
+export function createStoredZip(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) {
+    throw new Error('No files to archive.');
+  }
+  const enc = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const entry of entries) {
+    const nameBytes = enc.encode(entry.name);
+    const data = entry.data instanceof Uint8Array ? entry.data : new Uint8Array(entry.data);
+    const crc = crc32(data);
+
+    const localHeader = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(localHeader.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true); // UTF-8 filename flag
+    lv.setUint16(8, 0, true); // store
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 0, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    localHeader.set(nameBytes, 30);
+
+    localParts.push(localHeader, data);
+
+    const centralHeader = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(centralHeader.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    centralHeader.set(nameBytes, 46);
+
+    centralParts.push(centralHeader);
+    offset += localHeader.length + data.length;
+  }
+
+  const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  const totalSize = offset + centralSize + eocd.length;
+  const out = new Uint8Array(totalSize);
+  let pos = 0;
+  for (const p of localParts) { out.set(p, pos); pos += p.length; }
+  for (const p of centralParts) { out.set(p, pos); pos += p.length; }
+  out.set(eocd, pos);
+  return out;
 }

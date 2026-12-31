@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dailyease-v2';
+const CACHE_NAME = 'dailyease-v3';
 const PRECACHE_URLS = [
   '/',
   '/tools/',
@@ -73,9 +73,16 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith('dailyease-') && k !== CACHE_NAME)
+            .map((k) => caches.delete(k))
+        )
+      )
+      .then(() => self.clients.claim())
   );
 });
 
@@ -109,11 +116,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (url.pathname === '/search-index.json' || url.pathname.endsWith('.json')) {
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(request, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;
       return fetch(request).then((res) => {
-        if (res.ok && (url.pathname.startsWith('/_astro/') || url.pathname.endsWith('.json'))) {
+        if (res.ok && url.pathname.startsWith('/_astro/')) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((c) => c.put(request, copy));
         }

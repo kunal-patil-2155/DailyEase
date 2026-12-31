@@ -1,0 +1,199 @@
+---
+/**
+ * Client-Side DOCX to Sanitized HTML & Markdown Converter (100% Local, Zero innerHTML)
+ */
+import DocumentWorkspace from '../common/DocumentWorkspace.astro';
+---
+
+<DocumentWorkspace
+  id="docx-to-hm"
+  title="DOCX to HTML & Markdown"
+  description="Convert Word (.docx) documents into sanitized HTML and clean Markdown locally in your browser."
+  inputLabel="Upload Word Document (.docx)"
+  accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  hint="Max 25 MB • Uses mammoth + HTML sanitizer + Markdown converter locally • 100% private"
+  resultLabel="Converted HTML & Markdown"
+  emptyText="Upload a .docx file and click Convert Document."
+>
+  <Fragment slot="actions">
+    <button type="submit" id="dhm-submit" class="btn btn-primary">Convert Document</button>
+    <button type="reset" class="btn btn-secondary">Reset</button>
+  </Fragment>
+
+  <Fragment slot="results">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+      <strong id="dhm-status">Status: -</strong>
+    </div>
+    <p class="field-hint" style="margin:0 0 12px;">
+      Body conversion only — complex Word headers/footers, comments, floating shapes, and exact pagination are not preserved in HTML/Markdown output.
+    </p>
+
+    <div id="dhm-warnings-wrap" hidden style="margin-bottom:12px;">
+      <h3 style="font-size:0.95rem;margin:0 0 6px;">Conversion Warnings</h3>
+      <ul id="dhm-warnings" style="margin:0;padding-left:18px;display:grid;gap:4px;font-size:0.84rem;"></ul>
+    </div>
+
+    <div class="field-group" style="margin:0 0 14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <label class="field-label" for="dhm-md" style="margin:0;">Markdown Output</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="dhm-copy-md" class="btn btn-secondary">Copy Markdown</button>
+          <a id="dhm-dl-md" class="btn btn-secondary" download="document.md">Download .md</a>
+        </div>
+      </div>
+      <textarea
+        id="dhm-md"
+        class="field-input"
+        rows="9"
+        readonly
+        style="font-family:var(--font-mono, monospace);font-size:0.84rem;line-height:1.5;resize:vertical;"
+      ></textarea>
+    </div>
+
+    <div class="field-group" style="margin:0 0 14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <label class="field-label" for="dhm-html" style="margin:0;">Sanitized HTML Output</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="dhm-copy-html" class="btn btn-secondary">Copy HTML</button>
+          <a id="dhm-dl-html" class="btn btn-secondary" download="document.html">Download .html</a>
+        </div>
+      </div>
+      <textarea
+        id="dhm-html"
+        class="field-input"
+        rows="9"
+        readonly
+        style="font-family:var(--font-mono, monospace);font-size:0.84rem;line-height:1.5;resize:vertical;"
+      ></textarea>
+    </div>
+
+    <div class="field-group" style="margin:0;">
+      <span class="field-label">Sandboxed HTML Preview</span>
+      <iframe
+        id="dhm-preview"
+        sandbox=""
+        title="Sanitized HTML Preview"
+        style="width:100%;min-height:240px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:#ffffff;"
+      ></iframe>
+    </div>
+  </Fragment>
+</DocumentWorkspace>
+
+<script>
+  import {
+    validateDocumentFile,
+    verifyOfficePackage,
+    buildOutputFilename,
+    formatFileSize,
+    createProcessingController,
+  } from '../../lib/calculators/document-studio.js';
+  import { convertDocxToHtmlAndMarkdown } from '../../lib/calculators/docx-studio.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('docx-to-hm');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('docx-to-hm-file');
+    const errEl = document.getElementById('docx-to-hm-err');
+    const emptyEl = document.getElementById('docx-to-hm-empty');
+    const resultsEl = document.getElementById('docx-to-hm-results');
+    const statusEl = document.getElementById('dhm-status');
+    const warningsWrap = document.getElementById('dhm-warnings-wrap');
+    const warningsEl = document.getElementById('dhm-warnings');
+    const mdOut = document.getElementById('dhm-md');
+    const htmlOut = document.getElementById('dhm-html');
+    const previewFrame = document.getElementById('dhm-preview');
+    const copyMdBtn = document.getElementById('dhm-copy-md');
+    const copyHtmlBtn = document.getElementById('dhm-copy-html');
+    const dlMdLink = document.getElementById('dhm-dl-md');
+    const dlHtmlLink = document.getElementById('dhm-dl-html');
+    const submitBtn = document.getElementById('dhm-submit');
+    const ctrl = createProcessingController();
+
+    bindCopyButton(copyMdBtn, () => mdOut.value);
+    bindCopyButton(copyHtmlBtn, () => htmlOut.value);
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      const check = validateDocumentFile(file, ['docx']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      if (!ctrl.startProcessing()) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Converting...';
+
+      try {
+        const isDocx = await verifyOfficePackage(file, 'docx');
+        if (!isDocx) throw new Error('This file is not a valid Word (.docx) package.');
+
+        const out = await convertDocxToHtmlAndMarkdown(
+          await file.arrayBuffer(),
+          file.name.replace(/\.docx$/i, '')
+        );
+
+        statusEl.textContent = `Converted: ${file.name} (${formatFileSize(file.size)})`;
+        mdOut.value = out.markdown;
+        htmlOut.value = out.sanitizedHtml;
+        previewFrame.srcdoc = out.standaloneHtml;
+
+        warningsEl.replaceChildren();
+        if (out.warnings.length > 0) {
+          out.warnings.forEach((msg) => {
+            const li = document.createElement('li');
+            li.textContent = msg;
+            warningsEl.appendChild(li);
+          });
+          warningsWrap.hidden = false;
+        } else {
+          warningsWrap.hidden = true;
+        }
+
+        ctrl.cleanupUrls();
+        dlMdLink.href = ctrl.trackUrl(
+          URL.createObjectURL(new Blob([out.markdown], { type: 'text/markdown;charset=utf-8' }))
+        );
+        dlMdLink.download = buildOutputFilename(file.name, 'converted', 'md');
+
+        dlHtmlLink.href = ctrl.trackUrl(
+          URL.createObjectURL(new Blob([out.standaloneHtml], { type: 'text/html;charset=utf-8' }))
+        );
+        dlHtmlLink.download = buildOutputFilename(file.name, 'converted', 'html');
+
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        ctrl.complete();
+      } catch (err) {
+        errEl.textContent = err?.message || 'Could not convert this Word (.docx) file.';
+        errEl.hidden = false;
+        ctrl.fail();
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Convert Document';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+      warningsWrap.hidden = true;
+      warningsEl.replaceChildren();
+      mdOut.value = '';
+      htmlOut.value = '';
+      previewFrame.removeAttribute('srcdoc');
+      dlMdLink.removeAttribute('href');
+      dlHtmlLink.removeAttribute('href');
+      statusEl.textContent = 'Status: -';
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Convert Document';
+    });
+
+    window.addEventListener('pagehide', () => ctrl.cleanupUrls());
+  }
+</script>

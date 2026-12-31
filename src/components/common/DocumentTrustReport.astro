@@ -1,0 +1,24 @@
+---
+/**
+ * Accessible, responsive Document Trust Report panel.
+ */
+interface Props {
+  id: string;
+}
+const { id } = Astro.props;
+---
+
+<aside
+  id={`${id}-trust`}
+  class="trust-report"
+  aria-label="Document Trust Report"
+  hidden
+  style="margin-top:14px;padding:12px 14px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-bg-subtle, rgba(148, 163, 184, 0.08));font-size:0.85rem;"
+>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+    <strong>Document Trust Report</strong>
+    <span data-tr-badge class="trust-badge" style="padding:2px 8px;border-radius:999px;font-weight:600;font-size:0.78rem;border:1px solid var(--color-border);"></span>
+  </div>
+  <p data-tr-summary style="margin:0 0 8px;color:var(--color-text-secondary);"></p>
+  <ul data-tr-list style="margin:0;padding-left:18px;display:grid;gap:4px;"></ul>
+</aside>

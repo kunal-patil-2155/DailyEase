@@ -1,0 +1,242 @@
+---
+/**
+ * Client-Side Excel (.xlsx) Viewer (SheetJS, 100% Local)
+ */
+import DocumentWorkspace from '../common/DocumentWorkspace.astro';
+---
+
+<DocumentWorkspace
+  id="excel-viewer"
+  title="Excel (.xlsx) Viewer"
+  description="Inspect Excel workbooks and switch between worksheets locally in your browser."
+  inputLabel="Upload Excel Workbook (.xlsx)"
+  accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  hint="Max 25 MB • Preview capped at 500 rows × 40 columns per sheet for browser speed • 100% local"
+  resultLabel="Worksheet Preview"
+  emptyText="Upload an .xlsx workbook to view its sheets."
+>
+  <Fragment slot="settings">
+    <div id="xv-sheet-group" hidden style="display:grid;gap:10px;">
+      <div class="calc-row-inline">
+        <div class="field-group" style="margin:0;">
+          <label class="field-label" for="xv-sheet">Worksheet</label>
+          <select id="xv-sheet" class="field-select field-select-standalone"></select>
+        </div>
+        <div class="field-group" style="margin:0;">
+          <label class="field-label" for="xv-val-mode">Cell Value Mode</label>
+          <select id="xv-val-mode" class="field-select field-select-standalone">
+            <option value="formatted" selected>Formatted values (dates, currency)</option>
+            <option value="raw">Raw stored values</option>
+          </select>
+        </div>
+      </div>
+      <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.88rem;cursor:pointer;">
+        <input type="checkbox" id="xv-hide-hidden" />
+        <span>Exclude hidden rows and columns from preview</span>
+      </label>
+    </div>
+  </Fragment>
+
+  <Fragment slot="actions">
+    <button type="submit" id="excel-viewer-submit" class="btn btn-primary">Open Workbook</button>
+    <button type="reset" class="btn btn-secondary">Reset</button>
+  </Fragment>
+
+  <Fragment slot="results">
+    <p id="xv-meta" class="field-hint" style="margin-bottom:8px;"></p>
+    <div id="xv-intel" class="result-rows" style="margin-bottom:10px;"></div>
+    <ul id="xv-notes" style="margin:0 0 10px;padding-left:18px;display:grid;gap:4px;font-size:0.83rem;color:var(--color-text-secondary);"></ul>
+    <div style="overflow-x:auto;border:1px solid var(--color-border);border-radius:var(--radius-md);max-height:480px;">
+      <table id="xv-table" style="width:100%;border-collapse:collapse;font-size:0.85rem;"></table>
+    </div>
+  </Fragment>
+</DocumentWorkspace>
+
+<style>
+  #xv-table th,
+  #xv-table td {
+    border: 1px solid var(--color-border);
+    padding: 6px 8px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  #xv-table th {
+    background: var(--color-bg-subtle, rgba(148, 163, 184, 0.12));
+    font-weight: 600;
+  }
+</style>
+
+<script>
+  import { validateDocumentFile, verifyOfficePackage, formatFileSize, createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { loadXlsx, inspectWorksheetQuality, inspectWorkbookMetadata, extractSheetRows, MAX_PREVIEW_ROWS, MAX_PREVIEW_COLS } from '../../lib/calculators/excel-studio.js';
+
+  const root = document.getElementById('excel-viewer');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('excel-viewer-file');
+    const sheetGroup = document.getElementById('xv-sheet-group');
+    const sheetSel = document.getElementById('xv-sheet');
+    const valModeSel = document.getElementById('xv-val-mode');
+    const hideHiddenCheck = document.getElementById('xv-hide-hidden');
+    const errEl = document.getElementById('excel-viewer-err');
+    const emptyEl = document.getElementById('excel-viewer-empty');
+    const resultsEl = document.getElementById('excel-viewer-results');
+    const metaEl = document.getElementById('xv-meta');
+    const intelEl = document.getElementById('xv-intel');
+    const notesEl = document.getElementById('xv-notes');
+    const tableEl = document.getElementById('xv-table');
+    const submitBtn = document.getElementById('excel-viewer-submit');
+    const ctrl = createProcessingController();
+
+    let workbook = null;
+    let xlsxLib = null;
+    let currentFile = null;
+
+    const addIntelRow = (label, value) => {
+      const row = document.createElement('div');
+      row.className = 'result-row';
+      const l = document.createElement('span');
+      l.className = 'result-row-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'result-row-value';
+      v.textContent = String(value);
+      row.append(l, v);
+      intelEl.appendChild(row);
+    };
+
+    const renderSheet = (sheetName) => {
+      if (!workbook || !xlsxLib) return;
+      const sheet = workbook.Sheets[sheetName];
+      const formatted = valModeSel.value === 'formatted';
+      const excludeHidden = hideHiddenCheck.checked;
+      const extracted = extractSheetRows(xlsxLib, sheet, { formatted, excludeHidden });
+      const allRows = extracted.rows;
+      const totalRows = allRows.length;
+      const maxCols = Math.min(MAX_PREVIEW_COLS, allRows.reduce((m, r) => Math.max(m, r.length), 0));
+      const shownRows = allRows.slice(0, MAX_PREVIEW_ROWS);
+
+      tableEl.replaceChildren();
+      if (totalRows === 0 || maxCols === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.textContent = 'This worksheet is empty (or all rows/columns are hidden).';
+        tr.appendChild(td);
+        tableEl.appendChild(tr);
+      } else {
+        const tbody = document.createElement('tbody');
+        shownRows.forEach((row, rIdx) => {
+          const tr = document.createElement('tr');
+          for (let c = 0; c < maxCols; c++) {
+            const cell = document.createElement(rIdx === 0 ? 'th' : 'td');
+            const val = row[c];
+            cell.textContent = val === null || val === undefined ? '' : String(val);
+            tr.appendChild(cell);
+          }
+          tbody.appendChild(tr);
+        });
+        tableEl.appendChild(tbody);
+      }
+
+      const q = inspectWorksheetQuality(xlsxLib, sheet);
+      const wbMeta = inspectWorkbookMetadata(workbook);
+      const truncated = totalRows > MAX_PREVIEW_ROWS ? ` (showing first ${MAX_PREVIEW_ROWS} of ${totalRows} rows)` : ` (${totalRows} rows)`;
+      const hiddenFilterNote = excludeHidden ? ` • Excluded ${extracted.excludedRowCount} hidden row(s), ${extracted.excludedColCount} hidden col(s)` : '';
+      metaEl.textContent = `${currentFile?.name || 'Workbook'} • ${formatFileSize(currentFile?.size || 0)} • Sheet "${sheetName}"${truncated} • ${formatted ? 'Formatted display values' : 'Raw stored values'}${hiddenFilterNote}`;
+
+      intelEl.replaceChildren();
+      addIntelRow('Title / Author / App', `${wbMeta.title || '-'} / ${wbMeta.author || '-'} / ${wbMeta.application || '-'}`);
+      addIntelRow('Sheets (Hidden)', `${wbMeta.sheetCount} (${wbMeta.hiddenSheets.length} hidden)`);
+      addIntelRow('Formulas / Error Cells', `${q.formulaCount} (cached values) / ${q.errorCells}`);
+      addIntelRow('Empty Cells / Duplicate Rows', `${q.emptyCells} / ${q.duplicateRows}`);
+      addIntelRow('Merged Ranges / Hyperlinks / Comments', `${q.mergedCount} / ${q.hyperlinkCount} / ${q.commentCount}`);
+      addIntelRow('Hidden Rows / Hidden Cols', `${q.hiddenRowCount} / ${q.hiddenColCount}`);
+
+      notesEl.replaceChildren();
+      const notes = [];
+      if (wbMeta.hiddenSheets.length > 0) {
+        notes.push(`Hidden worksheets: ${wbMeta.hiddenSheets.map((h) => `${h.name} (${h.state})`).join(', ')}.`);
+      }
+      if (q.mergedCount > 0) {
+        notes.push(`Merged ranges (${q.mergedCount}): ${q.mergedRanges.slice(0, 8).join(', ')}${q.mergedRanges.length > 8 ? ', …' : ''} (rendered flat in preview).`);
+      }
+      if (q.hiddenRowCount > 0 || q.hiddenColCount > 0) {
+        notes.push(`Hidden rows: ${q.hiddenRows.slice(0, 10).join(', ') || 'None'}; Hidden cols: ${q.hiddenCols.slice(0, 10).join(', ') || 'None'}.`);
+      }
+      if (q.hyperlinkCount > 0) {
+        notes.push(`Hyperlinks (${q.hyperlinkCount}): ${q.hyperlinks.slice(0, 5).map((h) => `${h.cell} -> ${h.target}`).join('; ')}${q.hyperlinkCount > 5 ? '; …' : ''}.`);
+      }
+      notes.push('Inspection scope: macros, charts, and live formula recalculation are not executed or rendered.');
+      notes.forEach((txt) => {
+        const li = document.createElement('li');
+        li.textContent = txt;
+        notesEl.appendChild(li);
+      });
+    };
+
+    sheetSel.addEventListener('change', () => renderSheet(sheetSel.value));
+    valModeSel.addEventListener('change', () => renderSheet(sheetSel.value));
+    hideHiddenCheck.addEventListener('change', () => renderSheet(sheetSel.value));
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      const check = validateDocumentFile(file, ['xlsx']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      if (!ctrl.startProcessing()) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Loading...';
+
+      try {
+        const isXlsx = await verifyOfficePackage(file, 'xlsx');
+        if (!isXlsx) throw new Error('This file is not a valid Excel (.xlsx) workbook.');
+        xlsxLib = await loadXlsx();
+        const data = await file.arrayBuffer();
+        workbook = xlsxLib.read(data, { type: 'array', cellStyles: true });
+        if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+          throw new Error('No worksheets found in this workbook.');
+        }
+
+        currentFile = file;
+        sheetSel.replaceChildren();
+        workbook.SheetNames.forEach((name) => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = name;
+          sheetSel.appendChild(opt);
+        });
+        sheetGroup.hidden = false;
+        renderSheet(workbook.SheetNames[0]);
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        ctrl.complete();
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to read this Excel workbook.';
+        errEl.hidden = false;
+        ctrl.fail();
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Open Workbook';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      workbook = null;
+      currentFile = null;
+      sheetGroup.hidden = true;
+      sheetSel.replaceChildren();
+      tableEl.replaceChildren();
+      intelEl.replaceChildren();
+      notesEl.replaceChildren();
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+  }
+</script>

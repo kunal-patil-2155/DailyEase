@@ -1,0 +1,148 @@
+---
+/**
+ * Client-Side CSV to Excel (.xlsx) Converter (SheetJS, 100% Local)
+ */
+---
+
+<div class="calc-layout" id="csv-to-excel">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="c2x-file">Optional: Load a .csv or .tsv File</label>
+      <input id="c2x-file" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values,text/plain" class="field-input" />
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="c2x-text">CSV / TSV Content</label>
+      <textarea
+        id="c2x-text"
+        class="field-input"
+        rows="9"
+        placeholder="Name,Amount,Notes&#10;Amit,1500,&quot;Quoted, value&quot;"
+        aria-describedby="c2x-err"
+        style="font-family:var(--font-mono, monospace);font-size:0.82rem;"
+      ></textarea>
+      <p id="c2x-err" class="field-error" role="alert" hidden></p>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="c2x-delim">Delimiter</label>
+      <select id="c2x-delim" class="field-select field-select-standalone">
+        <option value="auto" selected>Auto-detect (Comma, Semicolon, Tab)</option>
+        <option value=",">Comma (,)</option>
+        <option value=";">Semicolon (;)</option>
+        <option value="&#9;">Tab (\t)</option>
+      </select>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" id="c2x-submit" class="btn btn-primary">Create Excel (.xlsx)</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Generated Excel Workbook">
+    <div id="c2x-empty" class="result-empty">Upload a .csv file or paste CSV data, then click Create Excel.</div>
+    <div id="c2x-results" hidden>
+      <div class="result-rows">
+        <div class="result-row"><span class="result-row-label">Rows Parsed</span><span id="c2x-rows" class="result-row-value">0</span></div>
+        <div class="result-row"><span class="result-row-label">File Size</span><span id="c2x-size" class="result-row-value">0 KB</span></div>
+      </div>
+
+      <div class="calc-actions">
+        <a id="c2x-download" class="btn btn-primary" download="spreadsheet.xlsx">Download XLSX</a>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { validateDocumentFile, buildOutputFilename, formatFileSize, createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { loadXlsx, parseCsv, detectCsvDelimiter, MAX_CSV_ROWS } from '../../lib/calculators/excel-studio.js';
+
+  const root = document.getElementById('csv-to-excel');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('c2x-file');
+    const textInput = document.getElementById('c2x-text');
+    const delimSel = document.getElementById('c2x-delim');
+    const errEl = document.getElementById('c2x-err');
+    const emptyEl = document.getElementById('c2x-empty');
+    const resultsEl = document.getElementById('c2x-results');
+    const dlLink = document.getElementById('c2x-download');
+    const submitBtn = document.getElementById('c2x-submit');
+    const ctrl = createProcessingController();
+    let loadedName = 'spreadsheet.csv';
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const check = validateDocumentFile(file, ['csv']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      loadedName = file.name;
+      textInput.value = await file.text();
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const raw = textInput.value;
+      if (!raw.trim()) {
+        errEl.textContent = 'Enter CSV data or upload a .csv file first.';
+        errEl.hidden = false;
+        return;
+      }
+      if (!ctrl.startProcessing()) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Creating...';
+
+      try {
+        const delim = delimSel.value === 'auto' ? detectCsvDelimiter(raw) : delimSel.value;
+        const rows = parseCsv(raw, delim);
+        if (rows.length === 0) throw new Error('No CSV rows found.');
+        if (rows.length > MAX_CSV_ROWS) throw new Error(`CSV exceeds ${MAX_CSV_ROWS.toLocaleString()} row limit.`);
+
+        const XLSX = await loadXlsx();
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+        XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+        const outBytes = new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+
+        ctrl.cleanupUrls();
+        const url = ctrl.trackUrl(
+          URL.createObjectURL(
+            new Blob([outBytes], {
+              type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            })
+          )
+        );
+        dlLink.href = url;
+        dlLink.download = buildOutputFilename(loadedName, '', 'xlsx');
+        document.getElementById('c2x-rows').textContent = String(rows.length);
+        document.getElementById('c2x-size').textContent = formatFileSize(outBytes.length);
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        ctrl.complete();
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to convert CSV to Excel.';
+        errEl.hidden = false;
+        ctrl.fail();
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Create Excel (.xlsx)';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      loadedName = 'spreadsheet.csv';
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+  }
+</script>

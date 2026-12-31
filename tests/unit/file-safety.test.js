@@ -43,3 +43,18 @@ test('File Safety: validates image and PDF batch limits', async () => {
   assert.equal(validatePdfBatch([]).ok, false);
   assert.equal(validatePdfBatch(Array(21).fill(okPdf)).ok, false);
 });
+
+test('File Safety: empty MIME PDF validation requires .pdf extension', () => {
+  assert.equal(validatePdfFile({ name: 'scan.pdf', type: '', size: 1024 }).ok, true);
+  assert.equal(validatePdfFile({ name: 'notes.txt', type: '', size: 1024 }).ok, false);
+});
+
+test('File Safety: batch validators enforce total byte limits', async () => {
+  const { validateImageBatch, validatePdfBatch, MAX_BATCH_IMAGE_BYTES, MAX_BATCH_PDF_BYTES } = await import('../../src/lib/calculators/file-safety.js');
+  const bigImg = { name: 'big.jpg', type: 'image/jpeg', size: 20 * 1024 * 1024 };
+  assert.equal(validateImageBatch(Array(6).fill(bigImg)).ok, false); // 120 MB > 100 MB
+  const bigPdf = { name: 'big.pdf', type: 'application/pdf', size: 40 * 1024 * 1024 };
+  assert.equal(validatePdfBatch(Array(4).fill(bigPdf)).ok, false); // 160 MB > 150 MB
+  assert.ok(MAX_BATCH_IMAGE_BYTES === 100 * 1024 * 1024);
+  assert.ok(MAX_BATCH_PDF_BYTES === 150 * 1024 * 1024);
+});

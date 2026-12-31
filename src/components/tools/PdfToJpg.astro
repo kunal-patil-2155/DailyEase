@@ -44,7 +44,7 @@
   <section class="card result-panel" aria-live="polite" aria-label="Converted Images">
     <div id="p2j-empty" class="result-empty">Upload a PDF and click Convert Pages to render each page locally as an image.</div>
     <div style="margin-bottom:8px;">
-      <button type="button" id="p2j-download-all" class="btn btn-primary" hidden>Download All Images</button>
+      <button type="button" id="p2j-download-all" class="btn btn-primary" hidden>Download All as ZIP</button>
     </div>
     <div id="p2j-list" style="display:grid;gap:12px;"></div>
   </section>
@@ -52,7 +52,7 @@
 
 <script>
   import { validatePdfFile, validatePdfPageCount } from '../../lib/calculators/file-safety.js';
-  import { formatPdfError } from '../../lib/calculators/pdf-utils.js';
+  import { formatPdfError, destroyPdfJsDoc, releaseCanvas, revokeObjectUrls, createStoredZip, buildZipEntryName } from '../../lib/calculators/pdf-utils.js';
   const root = document.getElementById('pdf-to-jpg');
   if (root) {
     const form = root.querySelector('form');
@@ -66,7 +66,7 @@
     let urls = [];
 
     const clearUrls = () => {
-      urls.forEach((u) => URL.revokeObjectURL(u));
+      revokeObjectUrls(urls);
       urls = [];
     };
 
@@ -86,14 +86,16 @@
       clearUrls();
       listEl.replaceChildren();
 
+      const dlAllBtn = document.getElementById('p2j-download-all');
+      if (dlAllBtn) dlAllBtn.hidden = true;
+      let doc = null;
       try {
         const { loadPdfJs, parsePageRanges } = await import('../../lib/calculators/pdf-utils.js');
         const pdfjsLib = await loadPdfJs();
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
+        doc = await pdfjsLib.getDocument({ data: bytes }).promise;
         const pageCheck = validatePdfPageCount(doc.numPages);
         if (!pageCheck.ok) {
-          doc.destroy?.();
           throw new Error(pageCheck.error);
         }
         const mime = formatSel.value;
@@ -105,23 +107,32 @@
           throw new Error(`Enter valid page numbers between 1 and ${doc.numPages}.`);
         }
 
-        const dlAllBtn = document.getElementById('p2j-download-all');
-        dlAllBtn.hidden = true;
-        const downloads = [];
+        const zipEntries = [];
 
-        for (const idx of pageIndices) {
+        for (let pos = 0; pos < pageIndices.length; pos++) {
+          const idx = pageIndices[pos];
           const i = idx + 1;
+          submitBtn.textContent = `Rendering page ${pos + 1}/${pageIndices.length}...`;
           const page = await doc.getPage(i);
           const viewport = page.getViewport({ scale: 1.5 });
           const canvas = document.createElement('canvas');
           canvas.width = viewport.width;
           canvas.height = viewport.height;
-          await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+          const ctx = canvas.getContext('2d');
+          if (mime === 'image/jpeg') {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+          await page.render({ canvasContext: ctx, viewport }).promise;
 
           const blob = await new Promise((r) => canvas.toBlob(r, mime, mime === 'image/png' ? undefined : q));
+          releaseCanvas(canvas);
+          page.cleanup?.();
           if (!blob) continue;
           const url = URL.createObjectURL(blob);
           urls.push(url);
+          const entryName = buildZipEntryName(file.name, i, ext);
+          zipEntries.push({ name: entryName, data: new Uint8Array(await blob.arrayBuffer()) });
 
           const card = document.createElement('div');
           card.style.cssText = 'padding:10px;border:1px solid var(--color-border);border-radius:var(--radius-md);';
@@ -131,23 +142,29 @@
           img.style.cssText = 'max-width:100%;max-height:220px;object-fit:contain;display:block;margin-bottom:8px;';
           const a = document.createElement('a');
           a.href = url;
-          a.download = `page-${i}.${ext}`;
-          downloads.push({ url, name: a.download });
+          a.download = entryName;
           a.className = 'btn btn-secondary';
           a.textContent = `Download Page ${i} (${(blob.size / 1024).toFixed(1)} KB)`;
           card.append(img, a);
           listEl.appendChild(card);
         }
 
-        if (downloads.length >= 2) {
+        if (zipEntries.length >= 2 && dlAllBtn) {
           dlAllBtn.hidden = false;
           dlAllBtn.onclick = () => {
-            downloads.forEach((d) => {
+            try {
+              const zipBytes = createStoredZip(zipEntries);
+              const zipUrl = URL.createObjectURL(new Blob([zipBytes], { type: 'application/zip' }));
+              urls.push(zipUrl);
+              const baseName = (file.name || 'document.pdf').replace(/\.pdf$/i, '');
               const link = document.createElement('a');
-              link.href = d.url;
-              link.download = d.name;
+              link.href = zipUrl;
+              link.download = `${baseName}-pages.zip`;
               link.click();
-            });
+            } catch (zipErr) {
+              errEl.textContent = zipErr?.message || 'Unable to create ZIP archive.';
+              errEl.hidden = false;
+            }
           };
         }
 
@@ -156,6 +173,7 @@
         errEl.textContent = formatPdfError(err, 'Unable to render PDF pages.');
         errEl.hidden = false;
       } finally {
+        await destroyPdfJsDoc(doc);
         submitBtn.disabled = false;
         submitBtn.textContent = 'Convert Pages';
       }
@@ -164,8 +182,12 @@
     form.addEventListener('reset', () => {
       clearUrls();
       listEl.replaceChildren();
+      const dlAllBtn = document.getElementById('p2j-download-all');
+      if (dlAllBtn) dlAllBtn.hidden = true;
       errEl.hidden = true;
       emptyEl.hidden = false;
     });
+
+    window.addEventListener('pagehide', clearUrls);
   }
 </script>

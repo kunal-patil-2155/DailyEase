@@ -17,6 +17,8 @@ import FormulaTool from '../../components/tools/FormulaTool.astro';
 import WordCounter from '../../components/tools/WordCounter.astro';
 import TextUtilities from '../../components/tools/TextUtilities.astro';
 import QrCodeGenerator from '../../components/tools/QrCodeGenerator.astro';
+import JsonFormatter from '../../components/tools/JsonFormatter.astro';
+import XmlFormatter from '../../components/tools/XmlFormatter.astro';
 import ImageCompressor from '../../components/tools/ImageCompressor.astro';
 import ImageResizer from '../../components/tools/ImageResizer.astro';
 import ExamDocumentStudio from '../../components/tools/ExamDocumentStudio.astro';
@@ -25,6 +27,32 @@ import PdfCompressor from '../../components/tools/PdfCompressor.astro';
 import PdfMerger from '../../components/tools/PdfMerger.astro';
 import PdfSplitter from '../../components/tools/PdfSplitter.astro';
 import PdfToJpg from '../../components/tools/PdfToJpg.astro';
+import PdfHealthInspector from '../../components/tools/PdfHealthInspector.astro';
+import PdfCompare from '../../components/tools/PdfCompare.astro';
+import DocxViewer from '../../components/tools/DocxViewer.astro';
+import WordToPdf from '../../components/tools/WordToPdf.astro';
+import DocxToTxt from '../../components/tools/DocxToTxt.astro';
+import TxtToDocx from '../../components/tools/TxtToDocx.astro';
+import DocxStructureInspector from '../../components/tools/DocxStructureInspector.astro';
+import DocxToHtmlMarkdown from '../../components/tools/DocxToHtmlMarkdown.astro';
+import ExcelViewer from '../../components/tools/ExcelViewer.astro';
+import ExcelToPdf from '../../components/tools/ExcelToPdf.astro';
+import ExcelToCsv from '../../components/tools/ExcelToCsv.astro';
+import CsvToExcel from '../../components/tools/CsvToExcel.astro';
+import CsvInspector from '../../components/tools/CsvInspector.astro';
+import PowerPointViewer from '../../components/tools/PowerPointViewer.astro';
+import PowerPointToPdf from '../../components/tools/PowerPointToPdf.astro';
+import PowerPointToImages from '../../components/tools/PowerPointToImages.astro';
+import ImagesToPowerPoint from '../../components/tools/ImagesToPowerPoint.astro';
+import PowerPointPreflightInspector from '../../components/tools/PowerPointPreflightInspector.astro';
+import TextEditor from '../../components/tools/TextEditor.astro';
+import MarkdownEditor from '../../components/tools/MarkdownEditor.astro';
+import MarkdownToHtml from '../../components/tools/MarkdownToHtml.astro';
+import HtmlToMarkdown from '../../components/tools/HtmlToMarkdown.astro';
+import MarkdownQualityChecker from '../../components/tools/MarkdownQualityChecker.astro';
+import DocumentScanner from '../../components/tools/DocumentScanner.astro';
+import ImageToText from '../../components/tools/ImageToText.astro';
+import PdfOcr from '../../components/tools/PdfOcr.astro';
 import TodoListTool from '../../components/tools/TodoListTool.astro';
 import HabitTrackerTool from '../../components/tools/HabitTrackerTool.astro';
 import DeadlinePlannerTool from '../../components/tools/DeadlinePlannerTool.astro';
@@ -109,6 +137,8 @@ const structuredData = JSON.stringify({
   {tool.id === 'word-counter' && <WordCounter />}
   {tool.id === 'text-utilities' && <TextUtilities />}
   {tool.id === 'qr-code-generator' && <QrCodeGenerator />}
+  {tool.id === 'json-formatter' && <JsonFormatter />}
+  {tool.id === 'xml-formatter' && <XmlFormatter />}
   {tool.id === 'image-compressor' && <ImageCompressor />}
   {tool.id === 'image-resizer' && <ImageResizer />}
   {tool.id === 'exam-document-studio' && <ExamDocumentStudio />}
@@ -117,6 +147,32 @@ const structuredData = JSON.stringify({
   {tool.id === 'pdf-merger' && <PdfMerger />}
   {tool.id === 'pdf-splitter' && <PdfSplitter />}
   {tool.id === 'pdf-to-jpg' && <PdfToJpg />}
+  {tool.id === 'pdf-health-inspector' && <PdfHealthInspector />}
+  {tool.id === 'pdf-compare' && <PdfCompare />}
+  {tool.id === 'docx-viewer' && <DocxViewer />}
+  {tool.id === 'word-to-pdf' && <WordToPdf />}
+  {tool.id === 'docx-to-txt' && <DocxToTxt />}
+  {tool.id === 'txt-to-docx' && <TxtToDocx />}
+  {tool.id === 'docx-structure-inspector' && <DocxStructureInspector />}
+  {tool.id === 'docx-to-html-markdown' && <DocxToHtmlMarkdown />}
+  {tool.id === 'excel-viewer' && <ExcelViewer />}
+  {tool.id === 'excel-to-pdf' && <ExcelToPdf />}
+  {tool.id === 'excel-to-csv' && <ExcelToCsv />}
+  {tool.id === 'csv-to-excel' && <CsvToExcel />}
+  {tool.id === 'csv-inspector' && <CsvInspector />}
+  {tool.id === 'powerpoint-viewer' && <PowerPointViewer />}
+  {tool.id === 'powerpoint-to-pdf' && <PowerPointToPdf />}
+  {tool.id === 'powerpoint-to-images' && <PowerPointToImages />}
+  {tool.id === 'images-to-powerpoint' && <ImagesToPowerPoint />}
+  {tool.id === 'powerpoint-preflight-inspector' && <PowerPointPreflightInspector />}
+  {tool.id === 'text-editor' && <TextEditor />}
+  {tool.id === 'markdown-editor' && <MarkdownEditor />}
+  {tool.id === 'markdown-to-html' && <MarkdownToHtml />}
+  {tool.id === 'html-to-markdown' && <HtmlToMarkdown />}
+  {tool.id === 'markdown-quality-checker' && <MarkdownQualityChecker />}
+  {tool.id === 'document-scanner' && <DocumentScanner />}
+  {tool.id === 'image-to-text' && <ImageToText />}
+  {tool.id === 'pdf-ocr' && <PdfOcr />}
   {tool.id === 'todo-list' && <TodoListTool />}
   {tool.id === 'habit-tracker' && <HabitTrackerTool />}
   {tool.id === 'deadline-planner' && <DeadlinePlannerTool />}

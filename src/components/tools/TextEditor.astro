@@ -1,0 +1,275 @@
+---
+/**
+ * Client-Side Plain Text Editor (100% Local)
+ */
+---
+
+<div class="calc-layout" id="text-editor">
+  <div class="card calc-form" style="grid-column:1 / -1;">
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px;">
+      <div>
+        <label class="btn btn-secondary" for="te-file" style="cursor:pointer;display:inline-flex;align-items:center;">
+          Open .txt File
+        </label>
+        <input id="te-file" type="file" accept=".txt,text/plain" hidden />
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        <button type="button" id="te-copy" class="btn btn-secondary">Copy All</button>
+        <a id="te-download" class="btn btn-primary" download="notes.txt" href="#">Download TXT</a>
+        <button type="button" id="te-clear" class="btn btn-ghost">Clear</button>
+      </div>
+    </div>
+
+    <p id="te-err" class="field-error" role="alert" hidden></p>
+
+    <div class="field-group">
+      <label class="field-label" for="te-input">Text Workspace (UTF-8)</label>
+      <textarea
+        id="te-input"
+        class="field-input"
+        rows="16"
+        placeholder="Start typing or open a .txt file..."
+        style="font-family:var(--font-mono, monospace);font-size:0.9rem;line-height:1.6;"
+      ></textarea>
+    </div>
+
+    <div id="te-stats" class="field-hint" role="status" aria-live="polite" style="display:flex;gap:16px;flex-wrap:wrap;">
+      <span>Characters: <strong id="te-chars">0</strong></span>
+      <span>Words: <strong id="te-words">0</strong></span>
+      <span>Lines: <strong id="te-lines">0</strong></span>
+      <span>Sentences: <strong id="te-sentences">0</strong></span>
+      <span>Paragraphs: <strong id="te-paragraphs">0</strong></span>
+    </div>
+
+    <details id="te-tools" class="te-tools-panel" open style="margin-top:14px;border-top:1px solid var(--color-border);padding-top:12px;">
+      <summary style="cursor:pointer;font-weight:600;font-size:0.9rem;margin-bottom:10px;">Find, Replace &amp; Line Tools</summary>
+
+      <div class="te-find-row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;align-items:end;margin-bottom:10px;">
+        <div class="field-group" style="margin:0;">
+          <label class="field-label" for="te-find">Find</label>
+          <input id="te-find" type="text" class="field-input" placeholder="Search text..." />
+        </div>
+        <div class="field-group" style="margin:0;">
+          <label class="field-label" for="te-replace">Replace with</label>
+          <input id="te-replace" type="text" class="field-input" placeholder="Replacement..." />
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.84rem;cursor:pointer;">
+            <input id="te-case" type="checkbox" />
+            <span>Case sensitive</span>
+          </label>
+          <button type="button" id="te-replace-one" class="btn btn-secondary">Replace Next</button>
+          <button type="button" id="te-replace-all" class="btn btn-secondary">Replace All</button>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <button type="button" id="te-dedupe" class="btn btn-ghost">Remove Duplicate Lines</button>
+        <button type="button" id="te-blank-clean" class="btn btn-ghost">Remove Blank Lines</button>
+        <button type="button" id="te-trim-lines" class="btn btn-ghost">Trim Whitespace</button>
+        <button type="button" id="te-sort-asc" class="btn btn-ghost">Sort A → Z</button>
+        <button type="button" id="te-sort-desc" class="btn btn-ghost">Sort Z → A</button>
+      </div>
+
+      <p id="te-feedback" class="field-hint" role="status" aria-live="polite" style="margin-top:8px;min-height:1.2em;" hidden></p>
+    </details>
+  </div>
+</div>
+
+<script>
+  import {
+    getExtendedTextStats,
+    findAndReplaceText,
+    removeDuplicateLines,
+    cleanupBlankLines,
+    trimLineWhitespace,
+    sortLines,
+    MAX_TEXT_BYTES,
+  } from '../../lib/calculators/text-markdown.js';
+  import { createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('text-editor');
+  if (root) {
+    const fileInput = document.getElementById('te-file');
+    const textInput = document.getElementById('te-input');
+    const copyBtn = document.getElementById('te-copy');
+    const dlLink = document.getElementById('te-download');
+    const clearBtn = document.getElementById('te-clear');
+    const errEl = document.getElementById('te-err');
+    const feedbackEl = document.getElementById('te-feedback');
+    const findInput = document.getElementById('te-find');
+    const replaceInput = document.getElementById('te-replace');
+    const caseToggle = document.getElementById('te-case');
+    const replaceOneBtn = document.getElementById('te-replace-one');
+    const replaceAllBtn = document.getElementById('te-replace-all');
+    const dedupeBtn = document.getElementById('te-dedupe');
+    const blankCleanBtn = document.getElementById('te-blank-clean');
+    const trimLinesBtn = document.getElementById('te-trim-lines');
+    const sortAscBtn = document.getElementById('te-sort-asc');
+    const sortDescBtn = document.getElementById('te-sort-desc');
+    const ctrl = createProcessingController();
+    let currentName = 'notes.txt';
+    let lastMatchIndex = 0;
+
+    const showFeedback = (msg) => {
+      feedbackEl.textContent = msg;
+      feedbackEl.hidden = !msg;
+    };
+
+    const syncStats = () => {
+      const { chars, words, lines, sentences, paragraphs } = getExtendedTextStats(textInput.value);
+      document.getElementById('te-chars').textContent = String(chars);
+      document.getElementById('te-words').textContent = String(words);
+      document.getElementById('te-lines').textContent = String(lines);
+      document.getElementById('te-sentences').textContent = String(sentences);
+      document.getElementById('te-paragraphs').textContent = String(paragraphs);
+    };
+
+    textInput.addEventListener('input', () => {
+      lastMatchIndex = 0;
+      syncStats();
+    });
+    findInput.addEventListener('input', () => { lastMatchIndex = 0; });
+    syncStats();
+
+    replaceOneBtn.addEventListener('click', () => {
+      const query = findInput.value;
+      if (!query) {
+        showFeedback('Enter text to find first.');
+        return;
+      }
+      if (!textInput.value) {
+        showFeedback('Editor is empty.');
+        return;
+      }
+      const res = findAndReplaceText(textInput.value, query, replaceInput.value, {
+        caseSensitive: caseToggle.checked,
+        replaceAll: false,
+        startIndex: lastMatchIndex,
+      });
+      if (res.count === 0) {
+        showFeedback(`No matches found for "${query}".`);
+        return;
+      }
+      textInput.value = res.text;
+      lastMatchIndex = res.nextIndex;
+      syncStats();
+      textInput.focus();
+      textInput.setSelectionRange(res.matchStart, res.matchEnd);
+      showFeedback(`Replaced 1 match for "${query}".`);
+    });
+
+    replaceAllBtn.addEventListener('click', () => {
+      const query = findInput.value;
+      if (!query) {
+        showFeedback('Enter text to find first.');
+        return;
+      }
+      if (!textInput.value) {
+        showFeedback('Editor is empty.');
+        return;
+      }
+      const res = findAndReplaceText(textInput.value, query, replaceInput.value, {
+        caseSensitive: caseToggle.checked,
+        replaceAll: true,
+      });
+      if (res.count === 0) {
+        showFeedback(`No matches found for "${query}".`);
+        return;
+      }
+      textInput.value = res.text;
+      lastMatchIndex = 0;
+      syncStats();
+      showFeedback(`Replaced ${res.count} ${res.count === 1 ? 'match' : 'matches'}.`);
+    });
+
+    dedupeBtn.addEventListener('click', () => {
+      if (!textInput.value) { showFeedback('Editor is empty.'); return; }
+      const res = removeDuplicateLines(textInput.value);
+      textInput.value = res.text;
+      syncStats();
+      showFeedback(res.removed ? `Removed ${res.removed} duplicate ${res.removed === 1 ? 'line' : 'lines'}.` : 'No duplicate lines found.');
+    });
+
+    blankCleanBtn.addEventListener('click', () => {
+      if (!textInput.value) { showFeedback('Editor is empty.'); return; }
+      const res = cleanupBlankLines(textInput.value);
+      textInput.value = res.text;
+      syncStats();
+      showFeedback(res.removed ? `Removed ${res.removed} blank ${res.removed === 1 ? 'line' : 'lines'}.` : 'No blank lines found.');
+    });
+
+    trimLinesBtn.addEventListener('click', () => {
+      if (!textInput.value) { showFeedback('Editor is empty.'); return; }
+      const res = trimLineWhitespace(textInput.value);
+      textInput.value = res.text;
+      syncStats();
+      showFeedback(res.changed ? `Trimmed whitespace on ${res.changed} ${res.changed === 1 ? 'line' : 'lines'}.` : 'No leading or trailing whitespace found.');
+    });
+
+    sortAscBtn.addEventListener('click', () => {
+      if (!textInput.value) { showFeedback('Editor is empty.'); return; }
+      textInput.value = sortLines(textInput.value, 'asc').text;
+      syncStats();
+      showFeedback('Sorted lines A → Z.');
+    });
+
+    sortDescBtn.addEventListener('click', () => {
+      if (!textInput.value) { showFeedback('Editor is empty.'); return; }
+      textInput.value = sortLines(textInput.value, 'desc').text;
+      syncStats();
+      showFeedback('Sorted lines Z → A.');
+    });
+
+    dlLink.addEventListener('click', () => {
+      ctrl.cleanupUrls();
+      const url = ctrl.trackUrl(
+        URL.createObjectURL(new Blob([textInput.value], { type: 'text/plain;charset=utf-8' }))
+      );
+      dlLink.href = url;
+      dlLink.download = currentName;
+    });
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      if (!/\.txt$/i.test(file.name || '')) {
+        errEl.textContent = 'Please select a valid .txt file.';
+        errEl.hidden = false;
+        fileInput.value = '';
+        return;
+      }
+      if (file.size > MAX_TEXT_BYTES) {
+        errEl.textContent = 'File exceeds 10 MB browser editor limit.';
+        errEl.hidden = false;
+        fileInput.value = '';
+        return;
+      }
+      currentName = file.name || 'notes.txt';
+      textInput.value = await file.text();
+      lastMatchIndex = 0;
+      syncStats();
+      showFeedback(`Loaded ${currentName}.`);
+      fileInput.value = '';
+    });
+
+    bindCopyButton(copyBtn, () => textInput.value);
+
+    clearBtn.addEventListener('click', () => {
+      if (!textInput.value || window.confirm('Clear all text in the editor?')) {
+        textInput.value = '';
+        currentName = 'notes.txt';
+        lastMatchIndex = 0;
+        errEl.hidden = true;
+        showFeedback('');
+        ctrl.cleanupUrls();
+        dlLink.href = '#';
+        syncStats();
+      }
+    });
+
+    window.addEventListener('pagehide', () => ctrl.cleanupUrls());
+  }
+</script>

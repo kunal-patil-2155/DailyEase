@@ -410,5 +410,10 @@
       revokeUrls();
       syncTypePanels();
     });
+
+    window.addEventListener('pagehide', () => {
+      revokeUrls();
+      if (logoUrl) { URL.revokeObjectURL(logoUrl); logoUrl = ''; }
+    });
   }
 </script>

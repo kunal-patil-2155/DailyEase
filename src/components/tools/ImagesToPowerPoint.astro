@@ -1,0 +1,217 @@
+---
+/**
+ * Client-Side Images to PowerPoint (.pptx) Converter (100% Local)
+ */
+---
+
+<div class="calc-layout" id="images-to-pptx">
+  <form class="card calc-form" novalidate>
+    <div class="field-group dropzone">
+      <label class="field-label" for="i2p-files">Upload Images (JPG, JPEG, PNG, WebP)</label>
+      <input id="i2p-files" type="file" accept="image/jpeg,image/png,image/webp" multiple class="field-input" aria-describedby="i2p-hint i2p-err" />
+      <p id="i2p-hint" class="field-hint" style="margin-top:6px;">Up to 30 images • 1 slide per image • Preserves aspect ratio • 100% local</p>
+      <p id="i2p-err" class="field-error" role="alert" hidden></p>
+    </div>
+
+    <p id="i2p-summary" class="field-hint" style="margin:0 0 8px;" hidden></p>
+    <ul id="i2p-list" style="list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px;"></ul>
+
+    <div class="field-group">
+      <label class="field-label" for="i2p-aspect">Slide Aspect Ratio</label>
+      <select id="i2p-aspect" class="field-select field-select-standalone">
+        <option value="16:9" selected>16:9 Widescreen (960×540 pt)</option>
+        <option value="4:3">4:3 Standard (720×540 pt)</option>
+        <option value="9:16">Portrait 9:16 (540×960 pt)</option>
+      </select>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" id="i2p-submit" class="btn btn-primary">Create PowerPoint (.pptx)</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Generated PowerPoint">
+    <div id="i2p-empty" class="result-empty">Add images, reorder if needed, and click Create PowerPoint.</div>
+    <div id="i2p-results" hidden>
+      <div class="result-rows">
+        <div class="result-row"><span class="result-row-label">Slides</span><span id="i2p-slides" class="result-row-value">0</span></div>
+        <div class="result-row"><span class="result-row-label">Slide Dimensions</span><span id="i2p-dims" class="result-row-value">960 × 540 pt</span></div>
+        <div class="result-row"><span class="result-row-label">PPTX Size</span><span id="i2p-size" class="result-row-value">0 KB</span></div>
+      </div>
+      <div class="field-group">
+      <label class="field-label" for="i2p-aspect">Slide Aspect Ratio</label>
+      <select id="i2p-aspect" class="field-select field-select-standalone">
+        <option value="16:9" selected>16:9 Widescreen (960×540 pt)</option>
+        <option value="4:3">4:3 Standard (720×540 pt)</option>
+        <option value="9:16">Portrait 9:16 (540×960 pt)</option>
+      </select>
+    </div>
+
+    <div class="calc-actions">
+        <a id="i2p-download" class="btn btn-primary" download="presentation.pptx">Download PPTX</a>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { createDocumentQueue, formatFileSize, createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { createPptxFromImages, PPTX_ASPECT_PRESETS } from '../../lib/calculators/pptx-studio.js';
+  import { releaseCanvas } from '../../lib/calculators/pdf-utils.js';
+
+  const root = document.getElementById('images-to-pptx');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('i2p-files');
+    const summaryEl = document.getElementById('i2p-summary');
+    const listEl = document.getElementById('i2p-list');
+    const errEl = document.getElementById('i2p-err');
+    const emptyEl = document.getElementById('i2p-empty');
+    const resultsEl = document.getElementById('i2p-results');
+    const dlLink = document.getElementById('i2p-download');
+    const aspectSel = document.getElementById('i2p-aspect');
+    const submitBtn = document.getElementById('i2p-submit');
+
+    const ctrl = createProcessingController();
+    const queue = createDocumentQueue({ allowedFormatIds: ['jpg', 'png', 'webp'], maxFiles: 30, maxTotalBytes: 100 * 1024 * 1024 });
+
+    const renderList = () => {
+      const items = queue.getItems();
+      const { count, totalBytes } = queue.getSummary();
+      listEl.replaceChildren();
+      if (count === 0) {
+        summaryEl.hidden = true;
+      } else {
+        summaryEl.textContent = `${count} image${count === 1 ? '' : 's'} • ${formatFileSize(totalBytes)}`;
+        summaryEl.hidden = false;
+      }
+
+      items.forEach((f, idx) => {
+        const li = document.createElement('li');
+        li.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:0.85rem;';
+        const name = document.createElement('span');
+        name.textContent = `${idx + 1}. ${f.name} (${formatFileSize(f.size)})`;
+        const btns = document.createElement('div');
+        btns.style.cssText = 'display:flex;gap:4px;';
+        if (idx > 0) {
+          const up = document.createElement('button');
+          up.type = 'button';
+          up.className = 'btn btn-ghost';
+          up.textContent = '↑';
+          up.setAttribute('aria-label', `Move ${f.name} up`);
+          up.onclick = () => { queue.move(idx, idx - 1); renderList(); };
+          btns.appendChild(up);
+        }
+        if (idx < items.length - 1) {
+          const dn = document.createElement('button');
+          dn.type = 'button';
+          dn.className = 'btn btn-ghost';
+          dn.textContent = '↓';
+          dn.setAttribute('aria-label', `Move ${f.name} down`);
+          dn.onclick = () => { queue.move(idx, idx + 1); renderList(); };
+          btns.appendChild(dn);
+        }
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'btn btn-ghost';
+        rm.textContent = '×';
+        rm.setAttribute('aria-label', `Remove ${f.name}`);
+        rm.onclick = () => { queue.remove(idx); renderList(); };
+        btns.appendChild(rm);
+        li.append(name, btns);
+        listEl.appendChild(li);
+      });
+    };
+
+    fileInput.addEventListener('change', () => {
+      errEl.hidden = true;
+      const res = queue.append(Array.from(fileInput.files || []));
+      if (!res.ok) {
+        errEl.textContent = res.error;
+        errEl.hidden = false;
+      }
+      renderList();
+      fileInput.value = '';
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const items = queue.getItems();
+      if (items.length === 0) {
+        errEl.textContent = 'Add at least one image first.';
+        errEl.hidden = false;
+        return;
+      }
+      if (!ctrl.startProcessing()) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Creating...';
+
+      try {
+        const prepared = [];
+        for (const f of items) {
+          const url = URL.createObjectURL(f);
+          try {
+            const img = await new Promise((resolve, reject) => {
+              const el = new Image();
+              el.onload = () => resolve(el);
+              el.onerror = () => reject(new Error(`Could not decode ${f.name}`));
+              el.src = url;
+            });
+            let bytes = new Uint8Array(await f.arrayBuffer());
+            let mime = f.type || (/\.png$/i.test(f.name) ? 'image/png' : 'image/jpeg');
+            if (mime === 'image/webp') {
+              const c = document.createElement('canvas');
+              c.width = img.naturalWidth || img.width;
+              c.height = img.naturalHeight || img.height;
+              c.getContext('2d').drawImage(img, 0, 0);
+              const pngBlob = await new Promise((r) => c.toBlob(r, 'image/png'));
+              releaseCanvas(c);
+              bytes = new Uint8Array(await pngBlob.arrayBuffer());
+              mime = 'image/png';
+            }
+            prepared.push({ bytes, mime, width: img.naturalWidth || img.width, height: img.naturalHeight || img.height });
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+        }
+
+        const aspect = aspectSel?.value || '16:9';
+        const preset = PPTX_ASPECT_PRESETS[aspect] || PPTX_ASPECT_PRESETS['16:9'];
+        const pptxBytes = createPptxFromImages(prepared, { aspect });
+        ctrl.cleanupUrls();
+        const outUrl = ctrl.trackUrl(
+          URL.createObjectURL(
+            new Blob([pptxBytes], {
+              type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            })
+          )
+        );
+        dlLink.href = outUrl;
+        document.getElementById('i2p-slides').textContent = String(prepared.length);
+        document.getElementById('i2p-dims').textContent = `${preset.widthPt} × ${preset.heightPt} pt (${preset.label})`;
+        document.getElementById('i2p-size').textContent = formatFileSize(pptxBytes.length);
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        ctrl.complete();
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to create PowerPoint file.';
+        errEl.hidden = false;
+        ctrl.fail();
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Create PowerPoint (.pptx)';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      queue.clear();
+      renderList();
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+  }
+</script>

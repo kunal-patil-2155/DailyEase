@@ -1,0 +1,135 @@
+---
+/**
+ * Client-Side DOCX Viewer (mammoth, 100% Local)
+ */
+import DocumentWorkspace from '../common/DocumentWorkspace.astro';
+---
+
+<DocumentWorkspace
+  id="docx-viewer"
+  title="DOCX Document Viewer"
+  description="Preview Word (.docx) documents locally in your browser."
+  inputLabel="Upload Word Document (.docx)"
+  accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  hint="Max 25 MB • Preserves headings, paragraphs, lists & tables • 100% local"
+  resultLabel="DOCX Preview"
+  emptyText="Upload a .docx file to preview its formatted contents."
+>
+  <Fragment slot="actions">
+    <button type="submit" id="docx-viewer-submit" class="btn btn-primary">Preview Document</button>
+    <button type="reset" class="btn btn-secondary">Reset</button>
+  </Fragment>
+
+  <Fragment slot="results">
+    <div id="docx-viewer-meta" class="field-hint" style="margin-bottom:10px;"></div>
+    <article
+      id="docx-viewer-preview"
+      class="docx-preview-body"
+      style="padding:16px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);overflow-x:auto;line-height:1.6;"
+    ></article>
+  </Fragment>
+</DocumentWorkspace>
+
+<style>
+  .docx-preview-body :global(h1),
+  .docx-preview-body :global(h2),
+  .docx-preview-body :global(h3) {
+    margin: 1rem 0 0.5rem;
+    line-height: 1.3;
+  }
+  .docx-preview-body :global(p) {
+    margin: 0 0 0.75rem;
+  }
+  .docx-preview-body :global(ul),
+  .docx-preview-body :global(ol) {
+    margin: 0 0 0.75rem 1.25rem;
+  }
+  .docx-preview-body :global(table) {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.75rem 0;
+    font-size: 0.9rem;
+  }
+  .docx-preview-body :global(th),
+  .docx-preview-body :global(td) {
+    border: 1px solid var(--color-border);
+    padding: 6px 10px;
+    text-align: left;
+  }
+</style>
+
+<script>
+  import { validateDocumentFile, verifyOfficePackage, formatFileSize, createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { loadMammoth } from '../../lib/calculators/docx-studio.js';
+
+  const root = document.getElementById('docx-viewer');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('docx-viewer-file');
+    const errEl = document.getElementById('docx-viewer-err');
+    const emptyEl = document.getElementById('docx-viewer-empty');
+    const resultsEl = document.getElementById('docx-viewer-results');
+    const progressEl = document.getElementById('docx-viewer-progress');
+    const metaEl = document.getElementById('docx-viewer-meta');
+    const previewEl = document.getElementById('docx-viewer-preview');
+    const submitBtn = document.getElementById('docx-viewer-submit');
+
+    const ctrl = createProcessingController(({ detail }) => {
+      if (detail) {
+        progressEl.textContent = detail;
+        progressEl.hidden = false;
+      } else {
+        progressEl.hidden = true;
+      }
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      const check = validateDocumentFile(file, ['docx']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      if (!ctrl.startProcessing('Reading DOCX package...')) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Loading...';
+
+      try {
+        const isDocx = await verifyOfficePackage(file, 'docx');
+        if (!isDocx) throw new Error('This file is not a valid Word (.docx) package.');
+        const mammoth = await loadMammoth();
+        const arrayBuffer = await file.arrayBuffer();
+        const { value: html } = await mammoth.convertToHtml({ arrayBuffer });
+
+        const parser = new DOMParser();
+        const parsed = parser.parseFromString(html || '<p>No readable content found.</p>', 'text/html');
+        parsed.querySelectorAll('script, style, iframe, object').forEach((el) => el.remove());
+
+        previewEl.replaceChildren(...Array.from(parsed.body.childNodes));
+        metaEl.textContent = `${file.name} • ${formatFileSize(file.size)}`;
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        ctrl.complete('');
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to preview this DOCX file.';
+        errEl.hidden = false;
+        ctrl.fail('');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Preview Document';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+      previewEl.replaceChildren();
+      metaEl.textContent = '';
+    });
+  }
+</script>

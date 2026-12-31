@@ -30,16 +30,36 @@ const breadcrumbs = [
   <div class="container section">
     <Breadcrumb items={breadcrumbs} />
     <header class="page-header">
-      <h1>{category.name}</h1>
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-2);">
+        <h1>{category.name}</h1>
+        <span class="badge">{tools.length} {tools.length === 1 ? 'tool' : 'tools'}</span>
+      </div>
       <p class="text-secondary">{category.description}</p>
     </header>
 
     {tools.length > 0 ? (
-      <div class="grid grid-3">
-        {tools.map((tool) => (
-          <ToolCard tool={tool} />
-        ))}
-      </div>
+      <>
+        <div style="margin-bottom:var(--space-5);max-width:420px;">
+          <label class="sr-only" for="cat-filter">Filter tools in {category.name}</label>
+          <input
+            id="cat-filter"
+            type="search"
+            class="field-input"
+            placeholder={`Filter ${category.name} tools...`}
+            autocomplete="off"
+          />
+        </div>
+        <div id="cat-tool-grid" class="grid grid-3">
+          {tools.map((tool) => (
+            <div class="cat-tool-item" data-search={`${tool.name} ${tool.shortDescription}`.toLowerCase()}>
+              <ToolCard tool={tool} />
+            </div>
+          ))}
+        </div>
+        <div id="cat-filter-empty" class="card empty-state" hidden>
+          No tools in {category.name} match your filter.
+        </div>
+      </>
     ) : (
       <div class="card empty-box">
         <h2>Coming in Future Phases</h2>
@@ -54,6 +74,24 @@ const breadcrumbs = [
     <AffiliateSection section="category-resources" categoryId={category.id} />
   </div>
 </BaseLayout>
+
+<script>
+  const filterInput = document.getElementById('cat-filter');
+  const items = Array.from(document.querySelectorAll('.cat-tool-item'));
+  const emptyEl = document.getElementById('cat-filter-empty');
+  if (filterInput && items.length > 0) {
+    filterInput.addEventListener('input', () => {
+      const q = filterInput.value.trim().toLowerCase();
+      let visible = 0;
+      items.forEach((el) => {
+        const match = !q || (el.dataset.search || '').includes(q);
+        el.hidden = !match;
+        if (match) visible += 1;
+      });
+      if (emptyEl) emptyEl.hidden = visible > 0;
+    });
+  }
+</script>
 
 <style>
   .page-header {

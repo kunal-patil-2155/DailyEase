@@ -1,0 +1,202 @@
+---
+/**
+ * Client-Side Excel (.xlsx) to CSV Converter (SheetJS, 100% Local)
+ */
+import DocumentWorkspace from '../common/DocumentWorkspace.astro';
+---
+
+<DocumentWorkspace
+  id="excel-to-csv"
+  title="Excel to CSV Converter"
+  description="Export any Excel (.xlsx) worksheet to UTF-8 CSV locally in your browser."
+  inputLabel="Upload Excel Workbook (.xlsx)"
+  accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  hint="Max 25 MB • Escapes commas, quotes & newlines (RFC 4180) • UTF-8 output • 100% local"
+  resultLabel="CSV Output"
+  emptyText="Upload an .xlsx file and select a worksheet to export CSV."
+>
+  <Fragment slot="settings">
+    <div style="display:grid;gap:10px;">
+      <div class="calc-row-inline">
+        <div class="field-group" style="margin:0;">
+          <label class="field-label" for="x2c-sheet">Worksheet (Single CSV)</label>
+          <select id="x2c-sheet" class="field-select field-select-standalone" disabled>
+            <option value="">Upload workbook first</option>
+          </select>
+        </div>
+        <div class="field-group" style="margin:0;">
+          <label class="field-label" for="x2c-val-mode">Cell Value Mode</label>
+          <select id="x2c-val-mode" class="field-select field-select-standalone">
+            <option value="formatted" selected>Formatted display values (dates, currency)</option>
+            <option value="raw">Raw stored values</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:14px;">
+        <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.88rem;cursor:pointer;">
+          <input type="checkbox" id="x2c-protect" checked />
+          <span>Protect against CSV formula injection</span>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.88rem;cursor:pointer;">
+          <input type="checkbox" id="x2c-exclude-hidden" />
+          <span>Exclude hidden rows and columns</span>
+        </label>
+      </div>
+    </div>
+  </Fragment>
+
+  <Fragment slot="actions">
+    <button type="submit" id="excel-to-csv-submit" class="btn btn-primary">Convert to CSV</button>
+    <button type="button" id="x2c-zip-btn" class="btn btn-secondary">Export All Sheets (ZIP)</button>
+    <button type="reset" class="btn btn-secondary">Reset</button>
+  </Fragment>
+
+  <Fragment slot="results">
+    <p id="x2c-summary" class="field-hint" style="margin:0 0 8px;"></p>
+    <div class="field-group">
+      <label class="field-label" for="x2c-output">CSV Preview</label>
+      <textarea id="x2c-output" class="field-input" rows="10" readonly style="font-family:var(--font-mono, monospace);font-size:0.82rem;"></textarea>
+    </div>
+    <div class="calc-actions">
+      <button type="button" id="x2c-copy" class="btn btn-secondary">Copy CSV</button>
+      <a id="x2c-download" class="btn btn-primary" download="sheet.csv">Download CSV</a>
+      <a id="x2c-zip-download" class="btn btn-secondary" download="sheets-csv.zip" hidden>Download ZIP</a>
+    </div>
+  </Fragment>
+</DocumentWorkspace>
+
+<script>
+  import { validateDocumentFile, verifyOfficePackage, buildOutputFilename, createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { loadXlsx, serializeCsv, extractSheetRows, protectCsvFormulaRows, buildWorkbookCsvZipEntries } from '../../lib/calculators/excel-studio.js';
+  import { createStoredZip } from '../../lib/calculators/pdf-utils.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('excel-to-csv');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('excel-to-csv-file');
+    const sheetSel = document.getElementById('x2c-sheet');
+    const valModeSel = document.getElementById('x2c-val-mode');
+    const protectCheck = document.getElementById('x2c-protect');
+    const excludeHiddenCheck = document.getElementById('x2c-exclude-hidden');
+    const errEl = document.getElementById('excel-to-csv-err');
+    const emptyEl = document.getElementById('excel-to-csv-empty');
+    const resultsEl = document.getElementById('excel-to-csv-results');
+    const summaryEl = document.getElementById('x2c-summary');
+    const outArea = document.getElementById('x2c-output');
+    const copyBtn = document.getElementById('x2c-copy');
+    const dlLink = document.getElementById('x2c-download');
+    const zipBtn = document.getElementById('x2c-zip-btn');
+    const zipDlLink = document.getElementById('x2c-zip-download');
+    const ctrl = createProcessingController();
+
+    let workbook = null;
+    let xlsxLib = null;
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      workbook = null;
+      sheetSel.disabled = true;
+      sheetSel.replaceChildren();
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const check = validateDocumentFile(file, ['xlsx']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      try {
+        const isXlsx = await verifyOfficePackage(file, 'xlsx');
+        if (!isXlsx) throw new Error('This file is not a valid Excel (.xlsx) workbook.');
+        xlsxLib = await loadXlsx();
+        workbook = xlsxLib.read(await file.arrayBuffer(), { type: 'array', cellStyles: true });
+        workbook.SheetNames.forEach((name) => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = name;
+          sheetSel.appendChild(opt);
+        });
+        sheetSel.disabled = false;
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to read Excel workbook.';
+        errEl.hidden = false;
+      }
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file || !workbook || !xlsxLib) {
+        errEl.textContent = 'Upload a valid .xlsx workbook first.';
+        errEl.hidden = false;
+        return;
+      }
+      const sheetName = sheetSel.value || workbook.SheetNames[0];
+      const formatted = valModeSel.value === 'formatted';
+      const excludeHidden = excludeHiddenCheck.checked;
+      const protectFormulas = protectCheck.checked;
+      const extracted = extractSheetRows(xlsxLib, workbook.Sheets[sheetName], { formatted, excludeHidden });
+      const { rows: safeRows, protectedCount } = protectCsvFormulaRows(extracted.rows, protectFormulas);
+      const csvText = serializeCsv(safeRows);
+      outArea.value = csvText;
+      summaryEl.textContent = `Exported "${sheetName}": ${safeRows.length} row(s) • ${formatted ? 'Formatted' : 'Raw'} values • Formula-protected: ${protectedCount} cell(s) • Excluded hidden: ${extracted.excludedRowCount} row(s), ${extracted.excludedColCount} col(s).`;
+
+      ctrl.cleanupUrls();
+      const url = ctrl.trackUrl(URL.createObjectURL(new Blob(['\uFEFF' + csvText], { type: 'text/csv;charset=utf-8' })));
+      dlLink.href = url;
+      dlLink.download = buildOutputFilename(file.name, sheetName, 'csv');
+      dlLink.hidden = false;
+      zipDlLink.hidden = true;
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    zipBtn?.addEventListener('click', () => {
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file || !workbook || !xlsxLib) {
+        errEl.textContent = 'Upload a valid .xlsx workbook first.';
+        errEl.hidden = false;
+        return;
+      }
+      const formatted = valModeSel.value === 'formatted';
+      const excludeHidden = excludeHiddenCheck.checked;
+      const protectFormulas = protectCheck.checked;
+      const packed = buildWorkbookCsvZipEntries(xlsxLib, workbook, {
+        formatted,
+        excludeHidden,
+        protectFormulas,
+      });
+      const zipBytes = createStoredZip(packed.entries);
+      ctrl.cleanupUrls();
+      zipDlLink.href = ctrl.trackUrl(URL.createObjectURL(new Blob([zipBytes], { type: 'application/zip' })));
+      zipDlLink.download = buildOutputFilename(file.name, 'all-sheets-csv', 'zip');
+      zipDlLink.hidden = false;
+      dlLink.hidden = true;
+      outArea.value = packed.entries.map((e) => e.name).join('\n');
+      summaryEl.textContent = `Packed ${packed.sheetCount} worksheet CSV(s) into ZIP • ${formatted ? 'Formatted' : 'Raw'} values • Formula-protected: ${packed.totalProtected} cell(s) • Excluded hidden: ${packed.totalExcludedRows} row(s), ${packed.totalExcludedCols} col(s).`;
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    bindCopyButton(copyBtn, () => outArea.value);
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      workbook = null;
+      sheetSel.disabled = true;
+      sheetSel.replaceChildren();
+      outArea.value = '';
+      summaryEl.textContent = '';
+      zipDlLink.hidden = true;
+      dlLink.hidden = false;
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+
+    window.addEventListener('pagehide', () => ctrl.cleanupUrls());
+  }
+</script>

@@ -1,0 +1,115 @@
+---
+/**
+ * Client-Side DOCX to Plain Text Extractor (mammoth, 100% Local)
+ */
+import DocumentWorkspace from '../common/DocumentWorkspace.astro';
+---
+
+<DocumentWorkspace
+  id="docx-to-txt"
+  title="DOCX to TXT Extractor"
+  description="Extract clean plain text from Word (.docx) files locally."
+  inputLabel="Upload Word Document (.docx)"
+  accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  hint="Max 25 MB • Preserves paragraph and heading separation • 100% local"
+  resultLabel="Extracted Text"
+  emptyText="Upload a .docx file to extract its text."
+>
+  <Fragment slot="actions">
+    <button type="submit" id="docx-to-txt-submit" class="btn btn-primary">Extract Text</button>
+    <button type="reset" class="btn btn-secondary">Reset</button>
+  </Fragment>
+
+  <Fragment slot="results">
+    <div class="field-group">
+      <label class="field-label" for="d2t-output">Extracted Text</label>
+      <textarea id="d2t-output" class="field-input" rows="12" readonly style="font-family:var(--font-mono, monospace);font-size:0.875rem;"></textarea>
+    </div>
+    <div class="calc-actions">
+      <button type="button" id="d2t-copy" class="btn btn-secondary">Copy Text</button>
+      <a id="d2t-download" class="btn btn-primary" download="document.txt">Download TXT</a>
+    </div>
+  </Fragment>
+</DocumentWorkspace>
+
+<script>
+  import { validateDocumentFile, verifyOfficePackage, buildOutputFilename, createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { loadMammoth } from '../../lib/calculators/docx-studio.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('docx-to-txt');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('docx-to-txt-file');
+    const errEl = document.getElementById('docx-to-txt-err');
+    const emptyEl = document.getElementById('docx-to-txt-empty');
+    const resultsEl = document.getElementById('docx-to-txt-results');
+    const progressEl = document.getElementById('docx-to-txt-progress');
+    const outArea = document.getElementById('d2t-output');
+    const copyBtn = document.getElementById('d2t-copy');
+    const dlLink = document.getElementById('d2t-download');
+    const submitBtn = document.getElementById('docx-to-txt-submit');
+
+    const ctrl = createProcessingController(({ detail }) => {
+      if (detail) {
+        progressEl.textContent = detail;
+        progressEl.hidden = false;
+      } else {
+        progressEl.hidden = true;
+      }
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      const check = validateDocumentFile(file, ['docx']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      if (!ctrl.startProcessing('Extracting text...')) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Extracting...';
+
+      try {
+        const isDocx = await verifyOfficePackage(file, 'docx');
+        if (!isDocx) throw new Error('This file is not a valid Word (.docx) package.');
+
+        const mammoth = await loadMammoth();
+        const arrayBuffer = await file.arrayBuffer();
+        const { value: text } = await mammoth.extractRawText({ arrayBuffer });
+
+        outArea.value = text || '';
+        ctrl.cleanupUrls();
+        const url = ctrl.trackUrl(URL.createObjectURL(new Blob([outArea.value], { type: 'text/plain;charset=utf-8' })));
+        dlLink.href = url;
+        dlLink.download = buildOutputFilename(file.name, 'extracted', 'txt');
+
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        ctrl.complete('');
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to extract text from this DOCX file.';
+        errEl.hidden = false;
+        ctrl.fail('');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Extract Text';
+      }
+    });
+
+    bindCopyButton(copyBtn, () => outArea.value);
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+      outArea.value = '';
+    });
+
+    window.addEventListener('pagehide', () => ctrl.cleanupUrls());
+  }
+</script>

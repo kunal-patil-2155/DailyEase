@@ -6,12 +6,14 @@
 
 <div class="calc-layout" id="pdf-merge">
   <form class="card calc-form" novalidate>
-    <div class="field-group">
+    <div class="field-group dropzone">
       <label class="field-label" for="pm-files">Upload PDFs (2 or more)</label>
-      <input id="pm-files" type="file" accept="application/pdf" multiple class="field-input" aria-describedby="pm-err" />
+      <input id="pm-files" type="file" accept="application/pdf" multiple class="field-input" aria-describedby="pm-hint pm-err" />
+      <p id="pm-hint" class="field-hint" style="margin-top:6px;">Up to 20 PDFs • Max 50 MB each • 150 MB total • 150 total pages • 100% local</p>
       <p id="pm-err" class="field-error" role="alert" hidden></p>
     </div>
 
+    <p id="pm-summary" class="field-hint" style="margin:0 0 8px;" hidden></p>
     <ul id="pm-list" style="list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px;"></ul>
 
     <div class="calc-actions">
@@ -53,13 +55,26 @@
     let files = [];
     let outUrl = '';
 
+    const summaryEl = document.getElementById('pm-summary');
+    const formatSize = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(2)} MB` : `${(bytes / 1024).toFixed(1)} KB`);
+
     const renderList = () => {
       listEl.replaceChildren();
+      if (summaryEl) {
+        if (files.length === 0) {
+          summaryEl.hidden = true;
+          summaryEl.textContent = '';
+        } else {
+          const totalBytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
+          summaryEl.textContent = `${files.length} PDF${files.length === 1 ? '' : 's'} • ${formatSize(totalBytes)}`;
+          summaryEl.hidden = false;
+        }
+      }
       files.forEach((f, idx) => {
         const li = document.createElement('li');
         li.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:0.85rem;';
         const name = document.createElement('span');
-        name.textContent = `${idx + 1}. ${f.name}`;
+        name.textContent = `${idx + 1}. ${f.name} (${formatSize(f.size || 0)})`;
         const btns = document.createElement('div');
         btns.style.cssText = 'display:flex;gap:4px;';
         if (idx > 0) {
@@ -70,6 +85,15 @@
           up.setAttribute('aria-label', `Move ${f.name} up`);
           up.onclick = () => { files = reorderItems(files, idx, idx - 1); renderList(); };
           btns.appendChild(up);
+        }
+        if (idx < files.length - 1) {
+          const dn = document.createElement('button');
+          dn.type = 'button';
+          dn.className = 'btn btn-ghost';
+          dn.textContent = '↓';
+          dn.setAttribute('aria-label', `Move ${f.name} down`);
+          dn.onclick = () => { files = reorderItems(files, idx, idx + 1); renderList(); };
+          btns.appendChild(dn);
         }
         const rm = document.createElement('button');
         rm.type = 'button';
@@ -83,22 +107,41 @@
       });
     };
 
-    fileInput.addEventListener('change', () => {
+    const applySelectedFiles = (incoming) => {
       errEl.hidden = true;
-      const selected = Array.from(fileInput.files || []);
-      if (selected.length > 0) {
-        const batchCheck = validatePdfBatch(selected);
-        if (!batchCheck.ok) {
-          errEl.textContent = batchCheck.error;
-          errEl.hidden = false;
-          files = [];
-          renderList();
-          return;
-        }
+      if (!incoming || incoming.length === 0) return;
+      const combined = [...files, ...incoming];
+      const batchCheck = validatePdfBatch(combined);
+      if (!batchCheck.ok) {
+        errEl.textContent = batchCheck.error;
+        errEl.hidden = false;
+        return;
       }
-      files = selected;
+      files = combined;
       renderList();
+    };
+
+    fileInput.addEventListener('change', () => {
+      applySelectedFiles(Array.from(fileInput.files || []));
+      fileInput.value = '';
     });
+
+    const dropzone = root.querySelector('.dropzone');
+    if (dropzone) {
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('is-dragover');
+      });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('is-dragover');
+      });
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('is-dragover');
+        const dropped = Array.from(e.dataTransfer?.files || []);
+        if (dropped.length > 0) applySelectedFiles(dropped);
+      });
+    }
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -156,6 +199,10 @@
       errEl.hidden = true;
       resultsEl.hidden = true;
       emptyEl.hidden = false;
+      if (outUrl) { URL.revokeObjectURL(outUrl); outUrl = ''; }
+    });
+
+    window.addEventListener('pagehide', () => {
       if (outUrl) { URL.revokeObjectURL(outUrl); outUrl = ''; }
     });
   }

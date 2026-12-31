@@ -3,9 +3,10 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import Breadcrumb from '../../components/common/Breadcrumb.astro';
 import ToolCard from '../../components/common/ToolCard.astro';
 import { CATEGORIES } from '../../data/categories.js';
-import { getToolsByCategory } from '../../data/tools.js';
+import { getLiveTools, getToolsByCategory } from '../../data/tools.js';
 
 const sortedCategories = [...CATEGORIES].sort((a, b) => a.order - b.order);
+const allTools = getLiveTools();
 const breadcrumbs = [
   { label: 'Home', href: '/' },
   { label: 'Tools Directory' },
@@ -18,61 +19,200 @@ const breadcrumbs = [
 >
   <div class="container section">
     <Breadcrumb items={breadcrumbs} />
-    <header class="page-header">
-      <h1>Tools Directory</h1>
+    <header class="dir-header">
+      <div class="dir-title-row">
+        <h1>Tools Directory</h1>
+        <span class="badge">{allTools.length} tools</span>
+      </div>
       <p class="text-secondary">
-        All active everyday calculators, converters, and utilities organized by category.
+        All active everyday calculators, PDF &amp; image utilities, converters, and planners running 100% locally in your browser.
       </p>
+
+      <div class="dir-controls">
+        <div class="dir-search-wrap">
+          <label class="sr-only" for="dir-search">Search tools directory</label>
+          <input
+            id="dir-search"
+            type="search"
+            class="field-input"
+            placeholder={`Search ${allTools.length} tools by name or keyword...`}
+            autocomplete="off"
+          />
+        </div>
+        <div class="dir-sort-wrap">
+          <label class="sr-only" for="dir-sort">Sort tools</label>
+          <select id="dir-sort" class="field-select" aria-label="Sort tools">
+            <option value="default">Sort: Default</option>
+            <option value="az">Sort: A – Z</option>
+            <option value="za">Sort: Z – A</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="dir-pills" role="group" aria-label="Filter by category">
+        <button type="button" class="dir-pill is-active" data-cat="all" aria-pressed="true">
+          All ({allTools.length})
+        </button>
+        {sortedCategories.map((cat) => {
+          const count = getToolsByCategory(cat.id).length;
+          return (
+            <button type="button" class="dir-pill" data-cat={cat.id} aria-pressed="false">
+              {cat.name} ({count})
+            </button>
+          );
+        })}
+      </div>
     </header>
 
-    <div class="directory-list">
-      {sortedCategories.map((cat) => {
-        const catTools = getToolsByCategory(cat.id);
-        return (
-          <section class="directory-group" aria-labelledby={`cat-${cat.id}`}>
-            <div class="section-header">
-              <div>
-                <h2 id={`cat-${cat.id}`}>{cat.name}</h2>
-                <p class="text-secondary">{cat.description}</p>
-              </div>
-              <a href={`/category/${cat.id}/`} class="section-link">Category page &rarr;</a>
-            </div>
+    <div id="dir-grid" class="grid grid-3">
+      {allTools.map((tool, idx) => (
+        <div
+          class="dir-item"
+          data-order={String(idx)}
+          data-cat={tool.categoryId}
+          data-name={tool.name.toLowerCase()}
+          data-search={`${tool.name} ${tool.shortDescription} ${(tool.keywords || []).join(' ')}`.toLowerCase()}
+        >
+          <ToolCard tool={tool} />
+        </div>
+      ))}
+    </div>
 
-            {catTools.length > 0 ? (
-              <div class="grid grid-3">
-                {catTools.map((tool) => (
-                  <ToolCard tool={tool} />
-                ))}
-              </div>
-            ) : (
-              <p class="empty-note text-secondary">
-                Tools for {cat.name} are scheduled for upcoming expansion phases.
-              </p>
-            )}
-          </section>
-        );
-      })}
+    <div id="dir-empty" class="card empty-state" hidden>
+      <p style="margin-bottom:var(--space-3);">No tools match your current search or category filter.</p>
+      <button type="button" id="dir-clear" class="btn btn-secondary">Clear filters</button>
     </div>
   </div>
 </BaseLayout>
 
+<script>
+  const searchInput = document.getElementById('dir-search');
+  const sortSelect = document.getElementById('dir-sort');
+  const pills = Array.from(document.querySelectorAll('.dir-pill'));
+  const grid = document.getElementById('dir-grid');
+  const items = Array.from(document.querySelectorAll('.dir-item'));
+  const emptyEl = document.getElementById('dir-empty');
+  const clearBtn = document.getElementById('dir-clear');
+
+  let activeCat = 'all';
+
+  const applyFilters = () => {
+    const q = (searchInput?.value || '').trim().toLowerCase();
+    const sortMode = sortSelect?.value || 'default';
+
+    const ordered = [...items].sort((a, b) => {
+      if (sortMode === 'az') return (a.dataset.name || '').localeCompare(b.dataset.name || '');
+      if (sortMode === 'za') return (b.dataset.name || '').localeCompare(a.dataset.name || '');
+      return Number(a.dataset.order) - Number(b.dataset.order);
+    });
+
+    let visibleCount = 0;
+    ordered.forEach((el) => {
+      const catMatch = activeCat === 'all' || el.dataset.cat === activeCat;
+      const textMatch = !q || (el.dataset.search || '').includes(q);
+      const show = catMatch && textMatch;
+      el.hidden = !show;
+      if (show) visibleCount += 1;
+      grid?.appendChild(el);
+    });
+
+    if (emptyEl) emptyEl.hidden = visibleCount > 0;
+  };
+
+  pills.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeCat = btn.dataset.cat || 'all';
+      pills.forEach((p) => {
+        const isCurrent = p === btn;
+        p.classList.toggle('is-active', isCurrent);
+        p.setAttribute('aria-pressed', String(isCurrent));
+      });
+      applyFilters();
+    });
+  });
+
+  searchInput?.addEventListener('input', applyFilters);
+  sortSelect?.addEventListener('change', applyFilters);
+  clearBtn?.addEventListener('click', () => {
+    if (searchInput) searchInput.value = '';
+    if (sortSelect) sortSelect.value = 'default';
+    activeCat = 'all';
+    pills.forEach((p) => {
+      const isAll = p.dataset.cat === 'all';
+      p.classList.toggle('is-active', isAll);
+      p.setAttribute('aria-pressed', String(isAll));
+    });
+    applyFilters();
+  });
+</script>
+
 <style>
-  .page-header {
-    margin-bottom: var(--space-8);
+  .dir-header {
+    margin-bottom: var(--space-6);
+  }
+  .dir-title-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+  }
+  .dir-title-row h1 {
+    margin: 0;
+  }
+  .dir-header > p {
+    margin-top: var(--space-2);
     max-width: 65ch;
   }
-  .page-header p {
-    margin-top: var(--space-2);
-  }
-  .directory-list {
+  .dir-controls {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-10);
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-top: var(--space-5);
   }
-  .empty-note {
-    padding: var(--space-4);
-    border: 1px dashed var(--color-border);
-    border-radius: var(--radius-md);
+  .dir-search-wrap {
+    flex: 1 1 280px;
+  }
+  .dir-sort-wrap {
+    flex: 0 0 180px;
+  }
+  .dir-pills {
+    display: flex;
+    gap: var(--space-2);
+    overflow-x: auto;
+    padding: var(--space-4) 0 var(--space-1);
+    scrollbar-width: thin;
+  }
+  @media (min-width: 768px) {
+    .dir-pills {
+      flex-wrap: wrap;
+      overflow-x: visible;
+    }
+  }
+  .dir-pill {
+    white-space: nowrap;
+    padding: 8px 14px;
+    min-height: 38px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text-secondary);
     font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  }
+  .dir-pill:hover {
+    border-color: var(--color-accent);
+    color: var(--color-text);
+  }
+  .dir-pill.is-active {
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+    color: #FFFFFF;
+  }
+  @media (max-width: 640px) {
+    .dir-sort-wrap {
+      flex: 1 1 100%;
+    }
   }
 </style>

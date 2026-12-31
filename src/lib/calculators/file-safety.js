@@ -38,7 +38,7 @@ export function validatePdfFile(file) {
   if (file.size <= 0) return { ok: false, error: `${file.name || 'PDF'} is empty (0 bytes).` };
   if (file.size > MAX_PDF_BYTES) return { ok: false, error: `${file.name || 'PDF'} exceeds 50 MB browser limit.` };
   const nameOk = /\.pdf$/i.test(file.name || '');
-  const mimeOk = file.type === 'application/pdf' || file.type === '';
+  const mimeOk = file.type === 'application/pdf';
   if (!nameOk && !mimeOk) return { ok: false, error: `${file.name || 'File'} is not a valid PDF.` };
   return { ok: true };
 }

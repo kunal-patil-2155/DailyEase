@@ -1,0 +1,361 @@
+---
+/**
+ * Client-Side Markdown Quality & Accessibility Checker (100% Local, Zero Network Requests)
+ */
+---
+
+<div id="markdown-quality-checker" class="card" style="padding:16px;">
+  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px;">
+    <div>
+      <h2 style="font-size:1.1rem;margin:0 0 4px;">Markdown Quality Checker</h2>
+      <p class="field-hint" style="margin:0;">
+        Upload a <code>.md</code> / <code>.markdown</code> file or paste Markdown below. Checks run 100% locally with zero external URL requests.
+      </p>
+    </div>
+  </div>
+
+  <form id="mqc-form" novalidate>
+    <div class="field-group" style="margin-bottom:12px;">
+      <label class="field-label" for="mqc-file">Upload Markdown File (.md, .markdown) — Optional</label>
+      <input
+        id="mqc-file"
+        type="file"
+        accept=".md,.markdown,text/markdown,text/plain"
+        class="field-input"
+      />
+      <p class="field-hint" style="margin:4px 0 0;">Max 10 MB • UTF-8 plain text / Markdown • 100% browser-local</p>
+    </div>
+
+    <div class="mqc-grid">
+      <div class="field-group" style="margin:0;">
+        <label class="field-label" for="mqc-input">Markdown Source</label>
+        <textarea
+          id="mqc-input"
+          class="field-input"
+          rows="18"
+          placeholder="# Document Title&#10;&#10;Paste or upload Markdown to inspect headings, links, formatting, and accessibility..."
+          style="font-family:var(--font-mono, monospace);font-size:0.86rem;line-height:1.55;resize:vertical;"
+        ></textarea>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+          <button type="submit" id="mqc-submit" class="btn btn-primary">Inspect Markdown</button>
+          <button type="reset" id="mqc-reset" class="btn btn-secondary">Reset</button>
+        </div>
+        <div id="mqc-err" class="alert alert-error" role="alert" hidden style="margin-top:10px;"></div>
+      </div>
+
+      <div class="field-group" style="margin:0;">
+        <span class="field-label">Quality &amp; Accessibility Report</span>
+        <div
+          id="mqc-empty"
+          style="padding:18px;border:1px dashed var(--color-border);border-radius:var(--radius-md);color:var(--color-text-secondary);font-size:0.9rem;"
+        >
+          Paste Markdown or upload a <code>.md</code> file and click <strong>Inspect Markdown</strong>.
+        </div>
+
+        <div
+          id="mqc-results"
+          hidden
+          style="padding:14px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);"
+        >
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+            <strong id="mqc-status">Status: -</strong>
+            <a id="mqc-json" class="btn btn-secondary" download="markdown-quality-report.json">Download JSON Report</a>
+          </div>
+
+          <h3 style="font-size:0.95rem;margin:0 0 6px;">Document Statistics</h3>
+          <div id="mqc-stats" class="result-rows" style="margin-bottom:12px;"></div>
+
+          <h3 style="font-size:0.95rem;margin:0 0 6px;">Findings (Errors, Warnings &amp; Info)</h3>
+          <ul id="mqc-findings" style="margin:0 0 12px;padding-left:18px;display:grid;gap:6px;font-size:0.85rem;"></ul>
+
+          <h3 style="font-size:0.95rem;margin:0 0 6px;">Accessibility Findings</h3>
+          <ul id="mqc-a11y" style="margin:0 0 12px;padding-left:18px;display:grid;gap:6px;font-size:0.85rem;"></ul>
+
+          <h3 style="font-size:0.95rem;margin:0 0 6px;">Heading Outline (H1–H6)</h3>
+          <ul id="mqc-headings" style="margin:0 0 12px;padding-left:18px;display:grid;gap:4px;font-size:0.85rem;"></ul>
+
+          <h3 style="font-size:0.95rem;margin:0 0 6px;">Link Analysis</h3>
+          <ul id="mqc-links" style="margin:0 0 12px;padding-left:18px;display:grid;gap:4px;font-size:0.84rem;word-break:break-word;"></ul>
+
+          <h3 style="font-size:0.95rem;margin:0 0 6px;">Privacy &amp; Inspection Scope</h3>
+          <ul id="mqc-limits" style="margin:0;padding-left:18px;display:grid;gap:4px;font-size:0.83rem;color:var(--color-text-secondary);"></ul>
+        </div>
+      </div>
+    </div>
+  </form>
+</div>
+
+<style>
+  .mqc-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .mqc-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  :global(.mqc-line-btn) {
+    background: var(--color-surface-elevated, rgba(148, 163, 184, 0.14));
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    color: var(--color-accent, #2563eb);
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 2px 7px;
+    margin-right: 6px;
+  }
+</style>
+
+<script>
+  import {
+    validateDocumentFile,
+    buildOutputFilename,
+    createProcessingController,
+  } from '../../lib/calculators/document-studio.js';
+  import { MAX_TEXT_BYTES } from '../../lib/calculators/text-markdown.js';
+  import { inspectMarkdownQuality } from '../../lib/calculators/markdown-inspector.js';
+
+  const root = document.getElementById('markdown-quality-checker');
+  if (root) {
+    const form = document.getElementById('mqc-form');
+    const fileInput = document.getElementById('mqc-file');
+    const textarea = document.getElementById('mqc-input');
+    const errEl = document.getElementById('mqc-err');
+    const emptyEl = document.getElementById('mqc-empty');
+    const resultsEl = document.getElementById('mqc-results');
+    const statusEl = document.getElementById('mqc-status');
+    const statsEl = document.getElementById('mqc-stats');
+    const findingsEl = document.getElementById('mqc-findings');
+    const a11yEl = document.getElementById('mqc-a11y');
+    const headingsEl = document.getElementById('mqc-headings');
+    const linksEl = document.getElementById('mqc-links');
+    const limitsEl = document.getElementById('mqc-limits');
+    const jsonLink = document.getElementById('mqc-json');
+    const submitBtn = document.getElementById('mqc-submit');
+    const ctrl = createProcessingController();
+
+    let activeFilename = 'document.md';
+    let jsonUrl = null;
+
+    const clearJsonUrl = () => {
+      if (jsonUrl) {
+        URL.revokeObjectURL(jsonUrl);
+        jsonUrl = null;
+      }
+      if (jsonLink) jsonLink.removeAttribute('href');
+    };
+
+    const jumpToLine = (lineNum) => {
+      const lines = textarea.value.split(/\r\n|\r|\n/);
+      const targetIdx = Math.max(0, Math.min(lines.length - 1, lineNum - 1));
+      let start = 0;
+      for (let i = 0; i < targetIdx; i++) {
+        start += lines[i].length + 1;
+      }
+      const end = start + (lines[targetIdx]?.length || 0);
+      textarea.focus();
+      textarea.setSelectionRange(start, end);
+      const lineHeight = parseFloat(getComputedStyle(textarea).lineHeight) || 21;
+      textarea.scrollTop = Math.max(0, targetIdx * lineHeight - textarea.clientHeight / 3);
+    };
+
+    const makeLineBtn = (lineNumber) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mqc-line-btn';
+      btn.textContent = `Line ${lineNumber}`;
+      btn.addEventListener('click', () => jumpToLine(lineNumber));
+      return btn;
+    };
+
+    const addStatRow = (label, value) => {
+      const row = document.createElement('div');
+      row.className = 'result-row';
+      const l = document.createElement('span');
+      l.className = 'result-row-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'result-row-value';
+      v.textContent = String(value);
+      row.append(l, v);
+      statsEl.appendChild(row);
+    };
+
+    const renderReport = (report) => {
+      statusEl.textContent = `Status: ${report.status}`;
+      const st = report.stats;
+
+      statsEl.replaceChildren();
+      addStatRow('Words / Characters', `${st.wordCount} / ${st.charCount}`);
+      addStatRow('Lines / Paragraphs', `${st.lineCount} / ${st.paragraphCount}`);
+      addStatRow('Headings / Code Blocks / Tables', `${st.headingCount} / ${st.codeBlockCount} / ${st.tableCount}`);
+      addStatRow(
+        'Links (Ext / Local / Anchor)',
+        `${st.linkCount} (${st.externalLinkCount} / ${st.localLinkCount} / ${st.anchorLinkCount})`
+      );
+      addStatRow('Images', st.imageCount);
+
+      findingsEl.replaceChildren();
+      if (report.findings.length === 0) {
+        const li = document.createElement('li');
+        li.textContent = 'Healthy: No formatting, link, heading, or accessibility issues detected.';
+        findingsEl.appendChild(li);
+      } else {
+        report.findings.forEach((f) => {
+          const li = document.createElement('li');
+          const b = document.createElement('strong');
+          b.textContent = `[${f.severity}] `;
+          li.appendChild(b);
+          if (f.lineNumber) li.appendChild(makeLineBtn(f.lineNumber));
+          li.appendChild(document.createTextNode(`${f.description} Suggestion: ${f.suggestion}`));
+          findingsEl.appendChild(li);
+        });
+      }
+
+      a11yEl.replaceChildren();
+      if (report.accessibilityFindings.length === 0) {
+        const li = document.createElement('li');
+        li.textContent = 'No accessibility issues detected.';
+        a11yEl.appendChild(li);
+      } else {
+        report.accessibilityFindings.forEach((af) => {
+          const li = document.createElement('li');
+          const b = document.createElement('strong');
+          b.textContent = `[${af.severity}] `;
+          li.appendChild(b);
+          if (af.lineNumber) li.appendChild(makeLineBtn(af.lineNumber));
+          li.appendChild(document.createTextNode(`${af.description} Suggestion: ${af.suggestion}`));
+          a11yEl.appendChild(li);
+        });
+      }
+
+      headingsEl.replaceChildren();
+      if (report.headings.length === 0) {
+        const li = document.createElement('li');
+        li.textContent = 'No headings found.';
+        headingsEl.appendChild(li);
+      } else {
+        report.headings.forEach((h) => {
+          const li = document.createElement('li');
+          li.appendChild(makeLineBtn(h.lineNumber));
+          const extra = [];
+          if (h.isEmpty) extra.push('Empty');
+          if (h.isDuplicate) extra.push('Duplicate');
+          const suffix = extra.length > 0 ? ` [${extra.join(', ')}]` : h.slug ? ` (#${h.slug})` : '';
+          li.appendChild(document.createTextNode(`H${h.level} (${h.style}): ${h.text || '(empty)'}${suffix}`));
+          headingsEl.appendChild(li);
+        });
+      }
+
+      linksEl.replaceChildren();
+      if (report.links.length === 0) {
+        const li = document.createElement('li');
+        li.textContent = 'No Markdown links found.';
+        linksEl.appendChild(li);
+      } else {
+        report.links.forEach((lk) => {
+          const li = document.createElement('li');
+          li.appendChild(makeLineBtn(lk.lineNumber));
+          const stateText = lk.valid ? 'OK' : `Issue: ${lk.issue}`;
+          li.appendChild(
+            document.createTextNode(`[${lk.type}] "${lk.text || '(empty)'}" -> ${lk.destination || '(empty)'} (${stateText})`)
+          );
+          linksEl.appendChild(li);
+        });
+      }
+
+      limitsEl.replaceChildren();
+      report.limitations.forEach((lim) => {
+        const li = document.createElement('li');
+        li.textContent = lim;
+        limitsEl.appendChild(li);
+      });
+
+      clearJsonUrl();
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+      jsonUrl = URL.createObjectURL(blob);
+      jsonLink.href = jsonUrl;
+      jsonLink.download = buildOutputFilename(activeFilename, 'quality-report', 'json');
+
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    };
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const check = validateDocumentFile(file, ['md']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        fileInput.value = '';
+        return;
+      }
+      if (file.size > MAX_TEXT_BYTES) {
+        errEl.textContent = 'Markdown file exceeds the 10 MB browser limit.';
+        errEl.hidden = false;
+        fileInput.value = '';
+        return;
+      }
+      activeFilename = file.name || 'document.md';
+      textarea.value = await file.text();
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const text = textarea.value;
+      if (!text.trim()) {
+        errEl.textContent = 'Paste Markdown text or upload a .md / .markdown file first.';
+        errEl.hidden = false;
+        return;
+      }
+      if (new Blob([text]).size > MAX_TEXT_BYTES) {
+        errEl.textContent = 'Markdown content exceeds the 10 MB browser limit.';
+        errEl.hidden = false;
+        return;
+      }
+      if (!ctrl.startProcessing()) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Inspecting...';
+      try {
+        const report = inspectMarkdownQuality(text, { filename: activeFilename });
+        renderReport(report);
+        ctrl.complete();
+      } catch (err) {
+        const msg = err?.message || 'Could not inspect this Markdown document.';
+        errEl.textContent = msg;
+        errEl.hidden = false;
+        ctrl.fail(msg);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Inspect Markdown';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      clearJsonUrl();
+      activeFilename = 'document.md';
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+      statsEl.replaceChildren();
+      findingsEl.replaceChildren();
+      a11yEl.replaceChildren();
+      headingsEl.replaceChildren();
+      linksEl.replaceChildren();
+      limitsEl.replaceChildren();
+      statusEl.textContent = 'Status: -';
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Inspect Markdown';
+    });
+
+    window.addEventListener('pagehide', clearJsonUrl);
+  }
+</script>

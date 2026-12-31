@@ -1,0 +1,551 @@
+---
+/**
+ * Client-Side Document Scanner (Camera/Upload + Rotate + Contrast + PDF Export, 100% Local)
+ */
+---
+
+<div class="calc-layout" id="doc-scanner">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="ds-file">Upload Document Photos (1 or more)</label>
+      <input id="ds-file" type="file" accept="image/jpeg,image/png,image/webp" multiple class="field-input" aria-describedby="ds-err" />
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button type="button" id="ds-cam-btn" class="btn btn-secondary">Use Camera</button>
+        <label class="field-hint" for="ds-cam-facing" style="display:inline-flex;align-items:center;gap:6px;">
+          <span>Camera:</span>
+          <select id="ds-cam-facing" class="field-select" style="width:auto;min-height:38px;">
+            <option value="environment" selected>Rear (Default)</option>
+            <option value="user">Front</option>
+          </select>
+        </label>
+      </div>
+      <div id="ds-cam-box" hidden style="margin-top:10px;">
+        <video id="ds-video" autoplay playsinline style="width:100%;max-height:240px;border-radius:var(--radius-md);background:#000;"></video>
+        <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="button" id="ds-capture" class="btn btn-primary" disabled>Capture Scan</button>
+          <button type="button" id="ds-cam-switch" class="btn btn-secondary" hidden>Switch Camera</button>
+          <button type="button" id="ds-cam-cancel" class="btn btn-secondary">Cancel</button>
+          <span id="ds-cam-status" class="field-hint" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+      <p id="ds-err" class="field-error" role="alert" hidden></p>
+    </div>
+
+    <ul id="ds-queue" style="list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px;" hidden></ul>
+
+    <div class="field-group">
+      <label class="field-label" for="ds-filter">Scan Enhancement</label>
+      <select id="ds-filter" class="field-select field-select-standalone">
+        <option value="enhance" selected>Document Enhance (High-Contrast Grayscale)</option>
+        <option value="bw">Black &amp; White (Crisp Text Threshold)</option>
+        <option value="adaptive">Adaptive B&amp;W (Best for Shadows / Uneven Light)</option>
+        <option value="original">Original Color</option>
+      </select>
+    </div>
+
+    <div class="ds-adj-grid">
+      <div class="field-group" style="margin:0;">
+        <label class="field-label" for="ds-brightness">Brightness: <strong id="ds-brightness-val">0</strong></label>
+        <input id="ds-brightness" type="range" min="-100" max="100" step="5" value="0" style="width:100%;min-height:36px;" />
+      </div>
+      <div class="field-group" style="margin:0;">
+        <label class="field-label" for="ds-contrast">Contrast: <strong id="ds-contrast-val">0</strong></label>
+        <input id="ds-contrast" type="range" min="-100" max="100" step="5" value="0" style="width:100%;min-height:36px;" />
+      </div>
+    </div>
+    <div style="margin:6px 0 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+      <button type="button" id="ds-reset-adj" class="btn btn-ghost">Reset Adjustments</button>
+      <label class="field-hint" for="ds-img-format" style="display:inline-flex;align-items:center;gap:6px;">
+        <span>Page export:</span>
+        <select id="ds-img-format" class="field-select" style="width:auto;min-height:36px;">
+          <option value="jpg" selected>JPG</option>
+          <option value="png">PNG</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" id="ds-submit" class="btn btn-primary">Scan &amp; Export PDF</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+    <p id="ds-progress" class="field-hint" role="status" aria-live="polite" style="margin-top:8px;" hidden></p>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Scanned Document">
+    <div id="ds-empty" class="result-empty">Upload an image or capture with your camera, then click Scan &amp; Export PDF.</div>
+    <div id="ds-results" hidden>
+      <p id="ds-summary" class="field-hint" role="status" aria-live="polite" style="margin:0 0 8px;"></p>
+      <img id="ds-preview" alt="Scanned document preview (page 1)" style="max-width:100%;max-height:300px;object-fit:contain;border:1px solid var(--color-border);border-radius:var(--radius-md);margin-bottom:12px;" />
+      <div class="calc-actions">
+        <a id="ds-download" class="btn btn-primary" download="scanned-document.pdf">Download PDF</a>
+      </div>
+    </div>
+  </section>
+</div>
+
+<style>
+  .ds-adj-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 8px;
+  }
+  @media (max-width: 600px) {
+    .ds-adj-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  #doc-scanner :global(.ds-q-btn) {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+</style>
+
+<script>
+  import { validateImageFile, validateImageDimensions } from '../../lib/calculators/file-safety.js';
+  import { loadPdfLib, reorderItems, releaseCanvas, revokeObjectUrls } from '../../lib/calculators/pdf-utils.js';
+  import {
+    getCameraErrorMessage,
+    isVideoFrameReady,
+    DEFAULT_SCAN_ADJUSTMENTS,
+    applyScanImageFilter,
+    getScanPageMimeType,
+    buildScanPageFilename,
+    switchCameraFacingMode,
+    acquireCameraStream,
+  } from '../../lib/calculators/ocr-studio.js';
+
+  const root = document.getElementById('doc-scanner');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('ds-file');
+    const queueEl = document.getElementById('ds-queue');
+    const camBtn = document.getElementById('ds-cam-btn');
+    const camFacingSel = document.getElementById('ds-cam-facing');
+    const camSwitchBtn = document.getElementById('ds-cam-switch');
+    const camBox = document.getElementById('ds-cam-box');
+    const camStatus = document.getElementById('ds-cam-status');
+    const videoEl = document.getElementById('ds-video');
+    const captureBtn = document.getElementById('ds-capture');
+    const cancelCamBtn = document.getElementById('ds-cam-cancel');
+    const filterSel = document.getElementById('ds-filter');
+    const brightnessInput = document.getElementById('ds-brightness');
+    const brightnessVal = document.getElementById('ds-brightness-val');
+    const contrastInput = document.getElementById('ds-contrast');
+    const contrastVal = document.getElementById('ds-contrast-val');
+    const resetAdjBtn = document.getElementById('ds-reset-adj');
+    const imgFormatSel = document.getElementById('ds-img-format');
+    const errEl = document.getElementById('ds-err');
+    const progressEl = document.getElementById('ds-progress');
+    const summaryEl = document.getElementById('ds-summary');
+    const emptyEl = document.getElementById('ds-empty');
+    const resultsEl = document.getElementById('ds-results');
+    const previewImg = document.getElementById('ds-preview');
+    const dlLink = document.getElementById('ds-download');
+    const submitBtn = document.getElementById('ds-submit');
+
+    let pages = []; // { file: Blob, name: string, rot: number, thumbUrl: string }
+    let mediaStream = null;
+    let cameraRequestId = 0;
+    let isPageUnloading = false;
+    let hasMultipleCameras = true;
+    let urls = [];
+
+    const getAdjustments = () => ({
+      mode: filterSel.value,
+      brightness: Number(brightnessInput.value) || 0,
+      contrast: Number(contrastInput.value) || 0,
+    });
+
+    const syncAdjustmentLabels = () => {
+      brightnessVal.textContent = String(Number(brightnessInput.value) || 0);
+      contrastVal.textContent = String(Number(contrastInput.value) || 0);
+    };
+
+    brightnessInput.addEventListener('input', syncAdjustmentLabels);
+    contrastInput.addEventListener('input', syncAdjustmentLabels);
+    resetAdjBtn.addEventListener('click', () => {
+      brightnessInput.value = String(DEFAULT_SCAN_ADJUSTMENTS.brightness);
+      contrastInput.value = String(DEFAULT_SCAN_ADJUSTMENTS.contrast);
+      syncAdjustmentLabels();
+    });
+    syncAdjustmentLabels();
+
+    const revokeAllOwnedUrls = () => {
+      revokeObjectUrls(urls);
+      urls = [];
+      for (const p of pages) {
+        if (p.thumbUrl) {
+          URL.revokeObjectURL(p.thumbUrl);
+          p.thumbUrl = '';
+        }
+      }
+      dlLink.removeAttribute('href');
+      previewImg.removeAttribute('src');
+    };
+
+    const renderPageToCanvas = async (item, adjustments) => {
+      const srcUrl = URL.createObjectURL(item.file);
+      let img;
+      try {
+        img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error(`Could not decode ${item.name}.`));
+          el.src = srcUrl;
+        });
+      } finally {
+        URL.revokeObjectURL(srcUrl);
+      }
+
+      const dimCheck = validateImageDimensions(img.naturalWidth || img.width, img.naturalHeight || img.height);
+      if (!dimCheck.ok) throw new Error(dimCheck.error);
+
+      const swap = item.rot === 90 || item.rot === 270;
+      const c = document.createElement('canvas');
+      c.width = swap ? img.height : img.width;
+      c.height = swap ? img.width : img.height;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.save();
+      ctx.translate(c.width / 2, c.height / 2);
+      ctx.rotate((item.rot * Math.PI) / 180);
+      ctx.drawImage(img, -img.width / 2, -img.height / 2);
+      ctx.restore();
+
+      if (adjustments.mode !== 'original' || adjustments.brightness !== 0 || adjustments.contrast !== 0) {
+        const imgData = ctx.getImageData(0, 0, c.width, c.height);
+        applyScanImageFilter(imgData.data, { ...adjustments, width: c.width, height: c.height });
+        ctx.putImageData(imgData, 0, 0);
+      }
+      return c;
+    };
+
+    const exportSinglePage = async (item, idx) => {
+      errEl.hidden = true;
+      const format = imgFormatSel.value;
+      const mime = getScanPageMimeType(format);
+      const filename = buildScanPageFilename(idx, format);
+      progressEl.textContent = `Exporting page ${idx + 1} as ${format.toUpperCase()}...`;
+      progressEl.hidden = false;
+
+      let canvas = null;
+      try {
+        canvas = await renderPageToCanvas(item, getAdjustments());
+        const blob = await new Promise((r) => canvas.toBlob(r, mime, format === 'jpg' ? 0.92 : undefined));
+        if (!blob) throw new Error(`Failed to export page ${idx + 1}.`);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        progressEl.textContent = `Exported ${filename}.`;
+      } catch (err) {
+        progressEl.textContent = '';
+        progressEl.hidden = true;
+        errEl.textContent = err?.message || `Unable to export page ${idx + 1}.`;
+        errEl.hidden = false;
+      } finally {
+        if (canvas) releaseCanvas(canvas);
+      }
+    };
+
+    const renderQueue = () => {
+      queueEl.replaceChildren();
+      queueEl.hidden = pages.length === 0;
+      pages.forEach((p, idx) => {
+        const pageNum = idx + 1;
+        const li = document.createElement('li');
+        li.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:0.85rem;flex-wrap:wrap;';
+        const left = document.createElement('div');
+        left.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;flex:1;';
+        const thumb = document.createElement('img');
+        thumb.src = p.thumbUrl;
+        thumb.alt = `Page ${pageNum} thumbnail`;
+        thumb.style.cssText = `width:36px;height:36px;object-fit:cover;border-radius:4px;flex-shrink:0;transform:rotate(${p.rot}deg);`;
+        const label = document.createElement('span');
+        label.textContent = `${pageNum}. ${p.name} (${p.rot}°)`;
+        label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+        left.append(thumb, label);
+
+        const btns = document.createElement('div');
+        btns.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
+
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'btn btn-ghost ds-q-btn';
+        saveBtn.textContent = 'Save';
+        saveBtn.setAttribute('aria-label', `Export page ${pageNum} as image`);
+        saveBtn.onclick = () => exportSinglePage(p, idx);
+        btns.appendChild(saveBtn);
+
+        const rotBtn = document.createElement('button');
+        rotBtn.type = 'button';
+        rotBtn.className = 'btn btn-ghost ds-q-btn';
+        rotBtn.textContent = '↻90°';
+        rotBtn.setAttribute('aria-label', `Rotate page ${pageNum} clockwise 90 degrees`);
+        rotBtn.onclick = () => { p.rot = (p.rot + 90) % 360; renderQueue(); };
+        btns.appendChild(rotBtn);
+
+        if (idx > 0) {
+          const up = document.createElement('button');
+          up.type = 'button';
+          up.className = 'btn btn-ghost ds-q-btn';
+          up.textContent = '↑';
+          up.setAttribute('aria-label', `Move page ${pageNum} up`);
+          up.onclick = () => { pages = reorderItems(pages, idx, idx - 1); renderQueue(); };
+          btns.appendChild(up);
+        }
+        if (idx < pages.length - 1) {
+          const dn = document.createElement('button');
+          dn.type = 'button';
+          dn.className = 'btn btn-ghost ds-q-btn';
+          dn.textContent = '↓';
+          dn.setAttribute('aria-label', `Move page ${pageNum} down`);
+          dn.onclick = () => { pages = reorderItems(pages, idx, idx + 1); renderQueue(); };
+          btns.appendChild(dn);
+        }
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'btn btn-ghost ds-q-btn';
+        rm.textContent = '×';
+        rm.setAttribute('aria-label', `Delete page ${pageNum}`);
+        rm.onclick = () => {
+          if (p.thumbUrl) {
+            URL.revokeObjectURL(p.thumbUrl);
+            p.thumbUrl = '';
+          }
+          pages.splice(idx, 1);
+          renderQueue();
+        };
+        btns.appendChild(rm);
+        li.append(left, btns);
+        queueEl.appendChild(li);
+      });
+    };
+
+    const stopStreamTracks = (stream) => {
+      if (!stream) return;
+      stream.getTracks().forEach((t) => {
+        try { t.stop(); } catch {}
+      });
+    };
+
+    const detectMultipleCameras = async () => {
+      try {
+        if (!navigator.mediaDevices?.enumerateDevices) return;
+        const list = await navigator.mediaDevices.enumerateDevices();
+        const videoCount = list.filter((d) => d.kind === 'videoinput').length;
+        hasMultipleCameras = videoCount > 1;
+        camSwitchBtn.hidden = !mediaStream || !hasMultipleCameras;
+      } catch {
+        // Ignore enumerateDevices restrictions
+      }
+    };
+
+    const syncCaptureReady = () => {
+      const ready = Boolean(mediaStream) && isVideoFrameReady(videoEl);
+      captureBtn.disabled = !ready;
+      camStatus.textContent = !mediaStream
+        ? ''
+        : ready
+          ? 'Camera ready.'
+          : 'Waiting for camera frame...';
+    };
+
+    const stopCamera = () => {
+      cameraRequestId++;
+      if (mediaStream) {
+        stopStreamTracks(mediaStream);
+        mediaStream = null;
+      }
+      videoEl.srcObject = null;
+      captureBtn.disabled = true;
+      camSwitchBtn.hidden = true;
+      camStatus.textContent = '';
+      camBox.hidden = true;
+    };
+
+    const startCamera = async (facingMode) => {
+      errEl.hidden = true;
+      if (!navigator.mediaDevices?.getUserMedia) {
+        errEl.textContent = 'Camera access is not supported in this browser. Upload a document photo instead.';
+        errEl.hidden = false;
+        return;
+      }
+      stopCamera();
+      isPageUnloading = false;
+      const reqId = ++cameraRequestId;
+      camBox.hidden = false;
+      captureBtn.disabled = true;
+      camStatus.textContent = 'Requesting camera permission...';
+
+      try {
+        const stream = await acquireCameraStream(navigator.mediaDevices, facingMode);
+        if (reqId !== cameraRequestId || isPageUnloading) {
+          stopStreamTracks(stream);
+          return;
+        }
+        mediaStream = stream;
+        videoEl.srcObject = stream;
+        syncCaptureReady();
+        await detectMultipleCameras();
+      } catch (err) {
+        if (reqId !== cameraRequestId || isPageUnloading) return;
+        stopCamera();
+        errEl.textContent = getCameraErrorMessage(err);
+        errEl.hidden = false;
+      }
+    };
+
+    videoEl.addEventListener('loadedmetadata', syncCaptureReady);
+    videoEl.addEventListener('loadeddata', syncCaptureReady);
+    videoEl.addEventListener('canplay', syncCaptureReady);
+
+    window.addEventListener('pagehide', () => {
+      isPageUnloading = true;
+      stopCamera();
+      revokeAllOwnedUrls();
+    });
+    cancelCamBtn.addEventListener('click', stopCamera);
+
+    camBtn.addEventListener('click', () => startCamera(camFacingSel.value));
+    camFacingSel.addEventListener('change', () => {
+      if (mediaStream) startCamera(camFacingSel.value);
+    });
+    camSwitchBtn.addEventListener('click', () => {
+      const next = switchCameraFacingMode(camFacingSel.value);
+      camFacingSel.value = next;
+      startCamera(next);
+    });
+
+    captureBtn.addEventListener('click', () => {
+      if (!mediaStream || !isVideoFrameReady(videoEl)) {
+        errEl.textContent = 'Camera frame is not ready yet. Please wait a moment and try again.';
+        errEl.hidden = false;
+        syncCaptureReady();
+        return;
+      }
+      errEl.hidden = true;
+      const c = document.createElement('canvas');
+      c.width = videoEl.videoWidth;
+      c.height = videoEl.videoHeight;
+      c.getContext('2d').drawImage(videoEl, 0, 0, c.width, c.height);
+      c.toBlob((blob) => {
+        releaseCanvas(c);
+        if (blob) {
+          pages.push({ file: blob, name: `Camera Scan ${pages.length + 1}`, rot: 0, thumbUrl: URL.createObjectURL(blob) });
+          renderQueue();
+        }
+        stopCamera();
+      }, 'image/jpeg', 0.92);
+    });
+
+    fileInput.addEventListener('change', () => {
+      errEl.hidden = true;
+      const incoming = Array.from(fileInput.files || []);
+      for (const f of incoming) {
+        const check = validateImageFile(f);
+        if (!check.ok) {
+          errEl.textContent = check.error;
+          errEl.hidden = false;
+          continue;
+        }
+        pages.push({ file: f, name: f.name, rot: 0, thumbUrl: URL.createObjectURL(f) });
+      }
+      renderQueue();
+      fileInput.value = '';
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      if (pages.length === 0) {
+        errEl.textContent = 'Add at least one image or camera scan first.';
+        errEl.hidden = false;
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Scanning...';
+      progressEl.textContent = `Preparing ${pages.length} ${pages.length === 1 ? 'page' : 'pages'}...`;
+      progressEl.hidden = false;
+      revokeObjectUrls(urls);
+      urls = [];
+      dlLink.removeAttribute('href');
+      previewImg.removeAttribute('src');
+
+      try {
+        const { PDFDocument } = await loadPdfLib();
+        const pdf = await PDFDocument.create();
+        const adjustments = getAdjustments();
+
+        for (let i = 0; i < pages.length; i++) {
+          const item = pages[i];
+          progressEl.textContent = `Processing page ${i + 1} of ${pages.length}...`;
+          const c = await renderPageToCanvas(item, adjustments);
+          let jpgBlob;
+          try {
+            jpgBlob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
+          } finally {
+            releaseCanvas(c);
+          }
+          if (!jpgBlob) throw new Error(`Failed to encode ${item.name}.`);
+
+          if (i === 0) {
+            const previewUrl = URL.createObjectURL(jpgBlob);
+            urls.push(previewUrl);
+            previewImg.src = previewUrl;
+          }
+
+          const embedded = await pdf.embedJpg(new Uint8Array(await jpgBlob.arrayBuffer()));
+          const page = pdf.addPage([embedded.width, embedded.height]);
+          page.drawImage(embedded, { x: 0, y: 0, width: embedded.width, height: embedded.height });
+        }
+
+        progressEl.textContent = 'Building PDF...';
+        const pdfBytes = await pdf.save();
+        const pdfUrl = URL.createObjectURL(new Blob([pdfBytes], { type: 'application/pdf' }));
+        urls.push(pdfUrl);
+        dlLink.href = pdfUrl;
+        summaryEl.textContent = `PDF ready: ${pages.length} ${pages.length === 1 ? 'page' : 'pages'} exported (preview shows page 1).`;
+        progressEl.textContent = '';
+        progressEl.hidden = true;
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+      } catch (err) {
+        progressEl.textContent = '';
+        progressEl.hidden = true;
+        errEl.textContent = err?.message || 'Unable to scan document.';
+        errEl.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Scan & Export PDF';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      stopCamera();
+      revokeAllOwnedUrls();
+      pages = [];
+      renderQueue();
+      brightnessInput.value = String(DEFAULT_SCAN_ADJUSTMENTS.brightness);
+      contrastInput.value = String(DEFAULT_SCAN_ADJUSTMENTS.contrast);
+      syncAdjustmentLabels();
+      progressEl.textContent = '';
+      progressEl.hidden = true;
+      summaryEl.textContent = '';
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+  }
+</script>

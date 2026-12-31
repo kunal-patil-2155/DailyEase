@@ -1,0 +1,481 @@
+---
+/**
+ * Client-Side CSV/TSV Inspector & Bidirectional CSV <-> JSON Converter (100% Local)
+ */
+---
+
+<div id="csv-inspector" class="card" style="padding:16px;">
+  <div style="margin-bottom:12px;">
+    <h2 style="font-size:1.1rem;margin:0 0 4px;">CSV Inspector &amp; JSON Converter</h2>
+    <p class="field-hint" style="margin:0;">
+      Inspect CSV/TSV structure, detect delimiters and ragged rows, preview bounded tables, and convert CSV ↔ JSON locally.
+    </p>
+  </div>
+
+  <div class="ci-tabs" role="tablist" aria-label="CSV Tool Modes">
+    <button type="button" id="ci-tab-inspect" class="btn btn-primary" role="tab" aria-selected="true">
+      CSV Inspector &amp; CSV → JSON
+    </button>
+    <button type="button" id="ci-tab-j2c" class="btn btn-secondary" role="tab" aria-selected="false">
+      JSON → CSV
+    </button>
+  </div>
+
+  <!-- Panel 1: CSV Inspector & CSV -> JSON -->
+  <section id="ci-panel-inspect" role="tabpanel" aria-labelledby="ci-tab-inspect">
+    <form id="ci-form" novalidate>
+      <div class="ci-toolbar">
+        <div class="field-group" style="margin:0;flex:1;min-width:200px;">
+          <label class="field-label" for="ci-file">Upload CSV / TSV File (.csv, .tsv) — Optional</label>
+          <input id="ci-file" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values,text/plain" class="field-input" />
+          <p class="field-hint" style="margin:4px 0 0;">Max 10 MB • Max 50,000 rows (preview capped at 500×40) • 100% browser-local</p>
+        </div>
+        <div class="field-group" style="margin:0;min-width:155px;">
+          <label class="field-label" for="ci-delim">Delimiter</label>
+          <select id="ci-delim" class="field-input">
+            <option value="auto" selected>Auto-detect</option>
+            <option value=",">Comma (,)</option>
+            <option value=";">Semicolon (;)</option>
+            <option value="tab">Tab (\t)</option>
+          </select>
+        </div>
+        <div class="field-group" style="margin:0;min-width:170px;">
+          <label class="field-label" for="ci-json-mode">JSON Output Mode</label>
+          <select id="ci-json-mode" class="field-input">
+            <option value="objects" selected>Array of Objects</option>
+            <option value="arrays">Array of Arrays</option>
+          </select>
+        </div>
+        <label class="ci-check">
+          <input type="checkbox" id="ci-has-header" checked />
+          <span>First row is header</span>
+        </label>
+      </div>
+
+      <div class="field-group" style="margin:0 0 10px;">
+        <label class="field-label" for="ci-input">Input CSV / TSV</label>
+        <textarea
+          id="ci-input"
+          class="field-input"
+          rows="8"
+          placeholder="name,role,city&#10;Asha,Engineer,Pune&#10;Rohan,Analyst,Mumbai"
+          style="font-family:var(--font-mono, monospace);font-size:0.86rem;line-height:1.5;resize:vertical;"
+        ></textarea>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <button type="submit" id="ci-submit" class="btn btn-primary">Inspect &amp; Convert</button>
+        <button type="reset" id="ci-reset" class="btn btn-ghost">Reset</button>
+      </div>
+      <div id="ci-err" class="alert alert-error" role="alert" hidden style="margin-bottom:12px;"></div>
+    </form>
+
+    <div id="ci-results" hidden style="padding-top:12px;border-top:1px solid var(--color-border);">
+      <h3 style="font-size:0.95rem;margin:0 0 6px;">Inspection Summary</h3>
+      <div id="ci-stats" class="result-rows" style="margin-bottom:12px;"></div>
+
+      <ul id="ci-warnings" style="margin:0 0 12px;padding-left:18px;display:grid;gap:4px;font-size:0.85rem;"></ul>
+
+      <h3 style="font-size:0.95rem;margin:0 0 6px;">Table Preview</h3>
+      <p id="ci-preview-note" class="field-hint" hidden style="margin:0 0 6px;"></p>
+      <div class="ci-table-wrap" style="margin-bottom:14px;">
+        <table class="ci-table">
+          <thead id="ci-thead"></thead>
+          <tbody id="ci-tbody"></tbody>
+        </table>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <label class="field-label" for="ci-json-out" style="margin:0;">JSON Output (No Type Coercion)</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="ci-copy-json" class="btn btn-secondary">Copy JSON</button>
+          <a id="ci-dl-json" class="btn btn-secondary" download="converted.json">Download .json</a>
+        </div>
+      </div>
+      <textarea
+        id="ci-json-out"
+        class="field-input"
+        rows="10"
+        readonly
+        style="font-family:var(--font-mono, monospace);font-size:0.84rem;line-height:1.5;resize:vertical;"
+      ></textarea>
+    </div>
+  </section>
+
+  <!-- Panel 2: JSON -> CSV -->
+  <section id="ci-panel-j2c" role="tabpanel" aria-labelledby="ci-tab-j2c" hidden>
+    <form id="ci-j2c-form" novalidate>
+      <div class="ci-toolbar">
+        <label class="ci-check">
+          <input type="checkbox" id="ci-j2c-header" checked />
+          <span>Include header row (object arrays)</span>
+        </label>
+        <label class="ci-check">
+          <input type="checkbox" id="ci-j2c-protect" checked />
+          <span>Protect against CSV formula injection</span>
+        </label>
+      </div>
+      <p class="field-hint" style="margin:0 0 10px;">
+        Conversion policy: <code>null</code> and empty string <code>""</code> both serialize as empty CSV cells; nested objects/arrays serialize as JSON strings. Formula protection prefixes leading <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, tab, or CR with <code>'</code>.
+      </p>
+
+      <div class="field-group" style="margin:0 0 10px;">
+        <label class="field-label" for="ci-j2c-input">Input JSON (Array of Flat Objects or Array of Arrays)</label>
+        <textarea
+          id="ci-j2c-input"
+          class="field-input"
+          rows="8"
+          placeholder='[{"name": "Asha", "score": 95}, {"name": "Rohan", "score": 88}]'
+          style="font-family:var(--font-mono, monospace);font-size:0.86rem;line-height:1.5;resize:vertical;"
+        ></textarea>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <button type="submit" id="ci-j2c-submit" class="btn btn-primary">Convert JSON to CSV</button>
+        <button type="reset" id="ci-j2c-reset" class="btn btn-ghost">Reset</button>
+      </div>
+      <div id="ci-j2c-err" class="alert alert-error" role="alert" hidden style="margin-bottom:10px;"></div>
+    </form>
+
+    <div id="ci-j2c-results" hidden style="padding-top:10px;border-top:1px solid var(--color-border);">
+      <p id="ci-j2c-info" class="field-hint" style="margin:0 0 8px;"></p>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <label class="field-label" for="ci-j2c-out" style="margin:0;">CSV Output (RFC 4180)</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="ci-copy-csv" class="btn btn-secondary">Copy CSV</button>
+          <a id="ci-dl-csv" class="btn btn-secondary" download="converted.csv">Download .csv</a>
+        </div>
+      </div>
+      <textarea
+        id="ci-j2c-out"
+        class="field-input"
+        rows="10"
+        readonly
+        style="font-family:var(--font-mono, monospace);font-size:0.84rem;line-height:1.5;resize:vertical;"
+      ></textarea>
+    </div>
+  </section>
+</div>
+
+<style>
+  .ci-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .ci-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+    margin-bottom: 12px;
+  }
+  .ci-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  .ci-table-wrap {
+    width: 100%;
+    max-height: 360px;
+    overflow: auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+  .ci-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.83rem;
+  }
+  :global(.ci-table th),
+  :global(.ci-table td) {
+    border: 1px solid var(--color-border);
+    padding: 6px 8px;
+    text-align: left;
+    vertical-align: top;
+    white-space: pre-wrap;
+    max-width: 240px;
+    word-break: break-word;
+  }
+  :global(.ci-table thead th) {
+    position: sticky;
+    top: 0;
+    background: var(--color-bg-subtle, rgba(148, 163, 184, 0.14));
+    font-weight: 600;
+  }
+  :global(.ci-row-ragged) {
+    background: rgba(239, 68, 68, 0.12);
+  }
+</style>
+
+<script>
+  import {
+    validateDocumentFile,
+    buildOutputFilename,
+    createProcessingController,
+  } from '../../lib/calculators/document-studio.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
+  import {
+    csvToJson,
+    jsonToCsv,
+    MAX_CSV_INSPECT_BYTES,
+  } from '../../lib/calculators/csv-inspector.js';
+
+  const root = document.getElementById('csv-inspector');
+  if (root) {
+    const tabInspect = document.getElementById('ci-tab-inspect');
+    const tabJ2c = document.getElementById('ci-tab-j2c');
+    const panelInspect = document.getElementById('ci-panel-inspect');
+    const panelJ2c = document.getElementById('ci-panel-j2c');
+
+    const switchTab = (mode) => {
+      const isInspect = mode === 'inspect';
+      panelInspect.hidden = !isInspect;
+      panelJ2c.hidden = isInspect;
+      tabInspect.setAttribute('aria-selected', String(isInspect));
+      tabJ2c.setAttribute('aria-selected', String(!isInspect));
+      tabInspect.className = isInspect ? 'btn btn-primary' : 'btn btn-secondary';
+      tabJ2c.className = !isInspect ? 'btn btn-primary' : 'btn btn-secondary';
+    };
+
+    tabInspect.addEventListener('click', () => switchTab('inspect'));
+    tabJ2c.addEventListener('click', () => switchTab('j2c'));
+
+    // CSV Inspector & CSV -> JSON
+    const form = document.getElementById('ci-form');
+    const fileInput = document.getElementById('ci-file');
+    const delimSelect = document.getElementById('ci-delim');
+    const jsonModeSelect = document.getElementById('ci-json-mode');
+    const hasHeaderCheck = document.getElementById('ci-has-header');
+    const inputEl = document.getElementById('ci-input');
+    const errEl = document.getElementById('ci-err');
+    const resultsEl = document.getElementById('ci-results');
+    const statsEl = document.getElementById('ci-stats');
+    const warningsEl = document.getElementById('ci-warnings');
+    const previewNoteEl = document.getElementById('ci-preview-note');
+    const theadEl = document.getElementById('ci-thead');
+    const tbodyEl = document.getElementById('ci-tbody');
+    const jsonOutEl = document.getElementById('ci-json-out');
+    const copyJsonBtn = document.getElementById('ci-copy-json');
+    const dlJsonLink = document.getElementById('ci-dl-json');
+    const ctrl = createProcessingController();
+
+    let activeCsvName = 'data.csv';
+    let jsonBlobUrl = null;
+    let csvBlobUrl = null;
+
+    const clearJsonBlob = () => {
+      if (jsonBlobUrl) {
+        URL.revokeObjectURL(jsonBlobUrl);
+        jsonBlobUrl = null;
+      }
+      dlJsonLink.removeAttribute('href');
+    };
+
+    const addStatRow = (label, value) => {
+      const row = document.createElement('div');
+      row.className = 'result-row';
+      const l = document.createElement('span');
+      l.className = 'result-row-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'result-row-value';
+      v.textContent = String(value);
+      row.append(l, v);
+      statsEl.appendChild(row);
+    };
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const check = validateDocumentFile(file, ['csv']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      if (file.size > MAX_CSV_INSPECT_BYTES) {
+        errEl.textContent = 'CSV file exceeds the 10 MB browser limit.';
+        errEl.hidden = false;
+        return;
+      }
+      activeCsvName = file.name || 'data.csv';
+      inputEl.value = await file.text();
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      if (!ctrl.startProcessing()) return;
+
+      try {
+        const delimVal = delimSelect.value === 'tab' ? '\t' : delimSelect.value;
+        const { json, inspected } = csvToJson(inputEl.value, {
+          delimiter: delimVal,
+          hasHeader: hasHeaderCheck.checked,
+          mode: jsonModeSelect.value,
+        });
+
+        statsEl.replaceChildren();
+        addStatRow('Detected Delimiter', inspected.delimiterLabel);
+        addStatRow('Total Rows / Columns', `${inspected.totalRows} / ${inspected.totalColumns}`);
+        addStatRow('Headers', inspected.headers.join(', '));
+        addStatRow('Empty Cells / Empty Rows', `${inspected.emptyCells} / ${inspected.emptyRows.length}`);
+        addStatRow('Ragged Rows / Missing Values', `${inspected.raggedRows.length} / ${inspected.missingValues}`);
+        addStatRow('Duplicate Headers', inspected.duplicateHeaders.length > 0 ? inspected.duplicateHeaders.join(', ') : 'None');
+
+        warningsEl.replaceChildren();
+        if (inspected.duplicateHeaders.length > 0) {
+          const li = document.createElement('li');
+          li.textContent = `Duplicate headers disambiguated in JSON keys: ${inspected.duplicateHeaders.join(', ')}.`;
+          warningsEl.appendChild(li);
+        }
+        if (inspected.emptyHeaderCount > 0) {
+          const li = document.createElement('li');
+          li.textContent = `${inspected.emptyHeaderCount} empty header cell(s) assigned safe fallback names (column_N).`;
+          warningsEl.appendChild(li);
+        }
+        if (inspected.emptyRows.length > 0) {
+          const li = document.createElement('li');
+          li.textContent = `Empty row(s) at line(s): ${inspected.emptyRows.slice(0, 15).join(', ')}${inspected.emptyRows.length > 15 ? ', …' : ''}.`;
+          warningsEl.appendChild(li);
+        }
+        inspected.raggedRows.slice(0, 15).forEach((rr) => {
+          const li = document.createElement('li');
+          li.textContent = `Malformed/ragged row ${rr.rowNumber}: found ${rr.columnCount} column(s), expected ${rr.expectedColumns}.`;
+          warningsEl.appendChild(li);
+        });
+        if (inspected.raggedRows.length > 15) {
+          const li = document.createElement('li');
+          li.textContent = `…and ${inspected.raggedRows.length - 15} more ragged row(s).`;
+          warningsEl.appendChild(li);
+        }
+
+        theadEl.replaceChildren();
+        const headTr = document.createElement('tr');
+        const rowNumTh = document.createElement('th');
+        rowNumTh.textContent = '#';
+        headTr.appendChild(rowNumTh);
+        inspected.preview.headers.forEach((h) => {
+          const th = document.createElement('th');
+          th.textContent = h;
+          headTr.appendChild(th);
+        });
+        theadEl.appendChild(headTr);
+
+        tbodyEl.replaceChildren();
+        inspected.preview.rows.forEach((pr) => {
+          const tr = document.createElement('tr');
+          if (pr.isRagged) tr.className = 'ci-row-ragged';
+          const numTd = document.createElement('td');
+          numTd.textContent = String(pr.rowNumber);
+          tr.appendChild(numTd);
+          for (let c = 0; c < inspected.preview.headers.length; c++) {
+            const td = document.createElement('td');
+            td.textContent = c < pr.cells.length ? pr.cells[c] : '';
+            tr.appendChild(td);
+          }
+          tbodyEl.appendChild(tr);
+        });
+
+        if (inspected.preview.truncatedRows > 0 || inspected.preview.truncatedCols > 0) {
+          previewNoteEl.textContent = `Preview capped at 500 rows × 40 columns (${inspected.preview.truncatedRows} rows and ${inspected.preview.truncatedCols} columns omitted from table preview; full data converted to JSON below).`;
+          previewNoteEl.hidden = false;
+        } else {
+          previewNoteEl.hidden = true;
+        }
+
+        jsonOutEl.value = json;
+        clearJsonBlob();
+        jsonBlobUrl = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+        dlJsonLink.href = jsonBlobUrl;
+        dlJsonLink.download = buildOutputFilename(activeCsvName, 'converted', 'json');
+
+        resultsEl.hidden = false;
+        ctrl.complete();
+      } catch (err) {
+        const msg = err?.message || 'Could not inspect this CSV input.';
+        errEl.textContent = msg;
+        errEl.hidden = false;
+        ctrl.fail(msg);
+      }
+    });
+
+    bindCopyButton(copyJsonBtn, () => jsonOutEl.value);
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      clearJsonBlob();
+      activeCsvName = 'data.csv';
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      statsEl.replaceChildren();
+      warningsEl.replaceChildren();
+      theadEl.replaceChildren();
+      tbodyEl.replaceChildren();
+      jsonOutEl.value = '';
+    });
+
+    // JSON -> CSV
+    const j2cForm = document.getElementById('ci-j2c-form');
+    const j2cHeaderCheck = document.getElementById('ci-j2c-header');
+    const j2cProtectCheck = document.getElementById('ci-j2c-protect');
+    const j2cInput = document.getElementById('ci-j2c-input');
+    const j2cErr = document.getElementById('ci-j2c-err');
+    const j2cResults = document.getElementById('ci-j2c-results');
+    const j2cInfo = document.getElementById('ci-j2c-info');
+    const j2cOut = document.getElementById('ci-j2c-out');
+    const copyCsvBtn = document.getElementById('ci-copy-csv');
+    const dlCsvLink = document.getElementById('ci-dl-csv');
+
+    const clearCsvBlob = () => {
+      if (csvBlobUrl) {
+        URL.revokeObjectURL(csvBlobUrl);
+        csvBlobUrl = null;
+      }
+      dlCsvLink.removeAttribute('href');
+    };
+
+    j2cForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      j2cErr.hidden = true;
+      try {
+        const res = jsonToCsv(j2cInput.value, {
+          includeHeader: j2cHeaderCheck.checked,
+          protectFormulas: j2cProtectCheck.checked,
+        });
+        j2cOut.value = res.csv;
+        j2cInfo.textContent = `Converted ${res.rowCount} CSV row(s). Formula-injection protection applied to ${res.formulaProtectedCount} cell(s).`;
+        clearCsvBlob();
+        csvBlobUrl = URL.createObjectURL(new Blob([res.csv], { type: 'text/csv;charset=utf-8' }));
+        dlCsvLink.href = csvBlobUrl;
+        dlCsvLink.download = 'converted.csv';
+        j2cResults.hidden = false;
+      } catch (err) {
+        j2cErr.textContent = err?.message || 'Could not convert JSON to CSV.';
+        j2cErr.hidden = false;
+      }
+    });
+
+    bindCopyButton(copyCsvBtn, () => j2cOut.value);
+
+    j2cForm.addEventListener('reset', () => {
+      clearCsvBlob();
+      j2cErr.hidden = true;
+      j2cResults.hidden = true;
+      j2cOut.value = '';
+      j2cInfo.textContent = '';
+    });
+
+    window.addEventListener('pagehide', () => {
+      clearJsonBlob();
+      clearCsvBlob();
+    });
+  }
+</script>

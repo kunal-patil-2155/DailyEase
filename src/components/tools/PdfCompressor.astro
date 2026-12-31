@@ -12,7 +12,28 @@
       <p id="pc-err" class="field-error" role="alert" hidden></p>
     </div>
 
-    <div class="calc-actions">
+    <div class="field-group">
+      <label class="field-label" for="pc-mode">Compression Mode</label>
+      <select id="pc-mode" class="field-select field-select-standalone">
+        <option value="lossless" selected>Lossless Structural Optimization (preserves text & vectors)</option>
+        <option value="balanced">Balanced Visual Compression (rasterizes pages to JPEG)</option>
+      </select>
+      <p id="pc-mode-note" class="field-hint" style="margin-top:6px;">
+        Optimizes PDF object streams without altering text, links, or vector quality. File size may remain unchanged or increase on already-compact PDFs.
+      </p>
+    </div>
+
+    <div id="pc-quality-group" class="field-group" hidden>
+      <label class="field-label" for="pc-quality">Visual Quality</label>
+      <select id="pc-quality" class="field-select field-select-standalone">
+        <option value="0.85">High (85% JPEG)</option>
+        <option value="0.7" selected>Balanced (70% JPEG)</option>
+        <option value="0.5">Compact (50% JPEG)</option>
+      </select>
+      <p class="field-hint" style="margin-top:6px;color:var(--color-warning, #B45309);">
+        Note: Visual compression converts each page into a raster image. Selectable text, hyperlinks, accessibility tags, and vector sharpness will be lost. Original file is never modified.
+      </p>
+    </div>
       <button type="submit" id="pc-submit" class="btn btn-primary">Optimize PDF</button>
       <button type="reset" class="btn btn-secondary">Reset</button>
     </div>
@@ -23,11 +44,33 @@
     <div id="pc-results" hidden>
       <p id="pc-status" role="status" style="padding:8px 12px;margin-bottom:12px;border:1px solid var(--color-border);border-radius:var(--radius-md);font-size:0.875rem;"></p>
       <div class="result-rows">
+        <div class="result-row"><span class="result-row-label">Mode</span><span id="pc-mode-out" class="result-row-value">Lossless</span></div>
         <div class="result-row"><span class="result-row-label">Original Size</span><span id="pc-orig" class="result-row-value">0 KB</span></div>
         <div class="result-row"><span class="result-row-label">Output Size</span><span id="pc-new" class="result-row-value">0 KB</span></div>
         <div class="result-row"><span class="result-row-label">Saved</span><span id="pc-save" class="result-row-value">0%</span></div>
       </div>
-      <div class="calc-actions">
+      <div class="field-group">
+      <label class="field-label" for="pc-mode">Compression Mode</label>
+      <select id="pc-mode" class="field-select field-select-standalone">
+        <option value="lossless" selected>Lossless Structural Optimization (preserves text & vectors)</option>
+        <option value="balanced">Balanced Visual Compression (rasterizes pages to JPEG)</option>
+      </select>
+      <p id="pc-mode-note" class="field-hint" style="margin-top:6px;">
+        Optimizes PDF object streams without altering text, links, or vector quality. File size may remain unchanged or increase on already-compact PDFs.
+      </p>
+    </div>
+
+    <div id="pc-quality-group" class="field-group" hidden>
+      <label class="field-label" for="pc-quality">Visual Quality</label>
+      <select id="pc-quality" class="field-select field-select-standalone">
+        <option value="0.85">High (85% JPEG)</option>
+        <option value="0.7" selected>Balanced (70% JPEG)</option>
+        <option value="0.5">Compact (50% JPEG)</option>
+      </select>
+      <p class="field-hint" style="margin-top:6px;color:var(--color-warning, #B45309);">
+        Note: Visual compression converts each page into a raster image. Selectable text, hyperlinks, accessibility tags, and vector sharpness will be lost. Original file is never modified.
+      </p>
+    </div>
         <a id="pc-download" class="btn btn-primary" download="optimized.pdf">Download PDF</a>
       </div>
     </div>
@@ -35,15 +78,18 @@
 </div>
 
 <script>
-  import { loadPdfLib } from '../../lib/calculators/pdf-utils.js';
+  import { loadPdfLib, loadPdfJs, validatePdfOutput, formatPdfError, destroyPdfJsDoc, releaseCanvas, revokeObjectUrls } from '../../lib/calculators/pdf-utils.js';
   import { calculateSavings } from '../../lib/calculators/image-compress.js';
-  import { validatePdfOutput, formatPdfError } from '../../lib/calculators/pdf-utils.js';
   import { validatePdfFile, validatePdfPageCount } from '../../lib/calculators/file-safety.js';
 
   const root = document.getElementById('pdf-comp');
   if (root) {
     const form = root.querySelector('form');
     const fileInput = document.getElementById('pc-file');
+    const modeSel = document.getElementById('pc-mode');
+    const modeNote = document.getElementById('pc-mode-note');
+    const qualGroup = document.getElementById('pc-quality-group');
+    const qualSel = document.getElementById('pc-quality');
     const errEl = document.getElementById('pc-err');
     const emptyEl = document.getElementById('pc-empty');
     const resultsEl = document.getElementById('pc-results');
@@ -51,6 +97,14 @@
     const dlLink = document.getElementById('pc-download');
     const submitBtn = document.getElementById('pc-submit');
     let outUrl = '';
+
+    const syncModeUi = () => {
+      const isBalanced = modeSel.value === 'balanced';
+      qualGroup.hidden = !isBalanced;
+      modeNote.hidden = isBalanced;
+    };
+    modeSel.addEventListener('change', syncModeUi);
+    syncModeUi();
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -63,32 +117,82 @@
         return;
       }
 
+      const isBalanced = modeSel.value === 'balanced';
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Optimizing...';
+      submitBtn.textContent = isBalanced ? 'Compressing...' : 'Optimizing...';
 
+      let pdfjsDoc = null;
       try {
         const { PDFDocument } = await loadPdfLib();
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const pdf = await PDFDocument.load(bytes, { ignoreEncryption: false });
-        const pageCheck = validatePdfPageCount(pdf.getPageCount());
-        if (!pageCheck.ok) throw new Error(pageCheck.error);
-        const outBytes = await pdf.save({ useObjectStreams: true });
+        let outBytes;
+
+        if (!isBalanced) {
+          const pdf = await PDFDocument.load(bytes, { ignoreEncryption: false });
+          const pageCheck = validatePdfPageCount(pdf.getPageCount());
+          if (!pageCheck.ok) throw new Error(pageCheck.error);
+          outBytes = await pdf.save({ useObjectStreams: true });
+        } else {
+          const pdfjsLib = await loadPdfJs();
+          pdfjsDoc = await pdfjsLib.getDocument({ data: bytes }).promise;
+          const pageCheck = validatePdfPageCount(pdfjsDoc.numPages);
+          if (!pageCheck.ok) throw new Error(pageCheck.error);
+
+          const q = Number(qualSel.value) || 0.7;
+          const outPdf = await PDFDocument.create();
+          for (let i = 1; i <= pdfjsDoc.numPages; i++) {
+            submitBtn.textContent = `Compressing page ${i}/${pdfjsDoc.numPages}...`;
+            const page = await pdfjsDoc.getPage(i);
+            const baseVp = page.getViewport({ scale: 1 });
+            const renderVp = page.getViewport({ scale: 1.5 });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(renderVp.width));
+            canvas.height = Math.max(1, Math.round(renderVp.height));
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            await page.render({ canvasContext: ctx, viewport: renderVp }).promise;
+
+            const jpgBlob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', q));
+            releaseCanvas(canvas);
+            page.cleanup?.();
+            if (!jpgBlob) throw new Error(`Failed to compress page ${i}.`);
+
+            const jpgBytes = new Uint8Array(await jpgBlob.arrayBuffer());
+            const img = await outPdf.embedJpg(jpgBytes);
+            const outPage = outPdf.addPage([baseVp.width, baseVp.height]);
+            outPage.drawImage(img, { x: 0, y: 0, width: baseVp.width, height: baseVp.height });
+          }
+          outBytes = await outPdf.save({ useObjectStreams: true });
+        }
+
         if (!validatePdfOutput(outBytes)) throw new Error('Output PDF validation failed.');
 
-        const { savedPercent } = calculateSavings(file.size, outBytes.length);
+        const { savedBytes, savedPercent } = calculateSavings(file.size, outBytes.length);
+        document.getElementById('pc-mode-out').textContent = isBalanced ? `Balanced Visual (${Math.round((Number(qualSel.value) || 0.7) * 100)}%)` : 'Lossless Structural';
         document.getElementById('pc-orig').textContent = `${(file.size / 1024).toFixed(1)} KB`;
         document.getElementById('pc-new').textContent = `${(outBytes.length / 1024).toFixed(1)} KB`;
-        document.getElementById('pc-save').textContent = `${savedPercent}%`;
 
-        if (outUrl) URL.revokeObjectURL(outUrl);
+        if (outUrl) revokeObjectUrls(outUrl);
         outUrl = URL.createObjectURL(new Blob([outBytes], { type: 'application/pdf' }));
         dlLink.href = outUrl;
 
+        const baseName = (file.name || 'document.pdf').replace(/\.pdf$/i, '');
+        dlLink.download = `${baseName}-optimized.pdf`;
+
         if (outBytes.length >= file.size) {
-          statusEl.textContent = 'This PDF is already compact; lossless object-stream rewrite did not reduce its size.';
+          document.getElementById('pc-save').textContent = '0% (no reduction)';
+          dlLink.hidden = true;
+          statusEl.textContent = isBalanced
+            ? 'Visual compression did not reduce this PDF below its original size. Try a lower quality setting or keep the original file.'
+            : 'This PDF is already compact; lossless object-stream rewrite did not reduce its size.';
           statusEl.style.color = 'var(--color-text-secondary)';
         } else {
-          statusEl.textContent = `Reduced by ${savedPercent}% without re-rasterizing text or vector graphics.`;
+          document.getElementById('pc-save').textContent = `${(savedBytes / 1024).toFixed(1)} KB (${savedPercent}%)`;
+          dlLink.hidden = false;
+          statusEl.textContent = isBalanced
+            ? `Reduced by ${savedPercent}% using Balanced Visual Compression.`
+            : `Reduced by ${savedPercent}% without re-rasterizing text or vector graphics.`;
           statusEl.style.color = 'var(--color-success, #16A34A)';
         }
 
@@ -98,6 +202,7 @@
         errEl.textContent = formatPdfError(err, 'Unable to process this PDF.');
         errEl.hidden = false;
       } finally {
+        await destroyPdfJsDoc(pdfjsDoc);
         submitBtn.disabled = false;
         submitBtn.textContent = 'Optimize PDF';
       }
@@ -107,7 +212,12 @@
       errEl.hidden = true;
       resultsEl.hidden = true;
       emptyEl.hidden = false;
-      if (outUrl) { URL.revokeObjectURL(outUrl); outUrl = ''; }
+      if (outUrl) { revokeObjectUrls(outUrl); outUrl = ''; }
+      setTimeout(syncModeUi, 0);
+    });
+
+    window.addEventListener('pagehide', () => {
+      if (outUrl) { revokeObjectUrls(outUrl); outUrl = ''; }
     });
   }
 </script>

@@ -32,4 +32,11 @@ test('Exam Doc: rejects oversized, undersized, wrong MIME, and out-of-bounds dim
     upscPhoto,
   );
   assert.equal(tooSmallDim.ok, false);
+
+  const nanInput = validateExamDocument(
+    { width: Number.NaN, height: 500, sizeBytes: Number.NaN, mime: 'image/jpeg' },
+    upscPhoto,
+  );
+  assert.equal(nanInput.ok, false);
+  assert.equal(nanInput.issues.length >= 2, true);
 });

@@ -1,0 +1,330 @@
+---
+/**
+ * Client-Side DOCX Structure Inspector (JSZip OOXML, 100% Local)
+ */
+import DocumentWorkspace from '../common/DocumentWorkspace.astro';
+---
+
+<DocumentWorkspace
+  id="docx-inspect"
+  title="DOCX Structure Inspector"
+  description="Inspect Word (.docx) headings, tables, images, hyperlinks, metadata, and structural warnings locally."
+  inputLabel="Upload Word Document (.docx)"
+  accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  hint="Max 25 MB • Inspects OOXML structure & metadata locally (does not simulate Word pagination) • 100% private"
+  resultLabel="DOCX Structure Report"
+  emptyText="Upload a .docx file and click Inspect Structure."
+>
+  <Fragment slot="actions">
+    <button type="submit" id="docx-inspect-submit" class="btn btn-primary">Inspect Structure</button>
+    <button type="reset" class="btn btn-secondary">Reset</button>
+  </Fragment>
+
+  <Fragment slot="results">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+      <strong id="dsi-status">Status: -</strong>
+      <a id="dsi-json" class="btn btn-secondary" download="docx-structure-report.json">Download JSON Report</a>
+    </div>
+    <p class="field-hint" style="margin:0 0 12px;">
+      OOXML structural inspection only — Microsoft Word dynamic pagination and visual rendering are not simulated.
+    </p>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Document Summary &amp; Statistics</h3>
+    <div id="dsi-info" class="result-rows" style="margin-bottom:12px;"></div>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Structural Warnings</h3>
+    <ul id="dsi-warnings" style="margin:0 0 12px;padding-left:18px;display:grid;gap:4px;font-size:0.86rem;"></ul>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Heading Outline (H1–H6)</h3>
+    <ul id="dsi-headings" style="margin:0 0 12px;padding-left:18px;display:grid;gap:4px;font-size:0.85rem;"></ul>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Headers &amp; Footers</h3>
+    <ul id="dsi-headers-footers" style="margin:0 0 12px;padding-left:18px;display:grid;gap:4px;font-size:0.85rem;"></ul>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Media &amp; Embedded OLE Inventory</h3>
+    <ul id="dsi-media" style="margin:0 0 12px;padding-left:18px;display:grid;gap:4px;font-size:0.85rem;"></ul>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Hyperlinks &amp; Relationship Integrity</h3>
+    <ul id="dsi-links" style="margin:0 0 12px;padding-left:18px;display:grid;gap:4px;font-size:0.85rem;word-break:break-word;"></ul>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Tables &amp; Structured Export</h3>
+    <div id="dsi-tables" style="margin:0 0 12px;display:grid;gap:10px;font-size:0.85rem;"></div>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Inspection Limitations (Not inspected)</h3>
+    <ul id="dsi-limits" style="margin:0;padding-left:18px;display:grid;gap:4px;font-size:0.84rem;color:var(--color-text-secondary);"></ul>
+  </Fragment>
+</DocumentWorkspace>
+
+<script>
+  import { validateDocumentFile, verifyOfficePackage, buildOutputFilename, formatFileSize, createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { inspectDocxStructure } from '../../lib/calculators/docx-inspector.js';
+
+  const root = document.getElementById('docx-inspect');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('docx-inspect-file');
+    const errEl = document.getElementById('docx-inspect-err');
+    const emptyEl = document.getElementById('docx-inspect-empty');
+    const resultsEl = document.getElementById('docx-inspect-results');
+    const statusEl = document.getElementById('dsi-status');
+    const infoEl = document.getElementById('dsi-info');
+    const warningsEl = document.getElementById('dsi-warnings');
+    const headingsEl = document.getElementById('dsi-headings');
+    const hfEl = document.getElementById('dsi-headers-footers');
+    const mediaEl = document.getElementById('dsi-media');
+    const linksEl = document.getElementById('dsi-links');
+    const tablesEl = document.getElementById('dsi-tables');
+    const limitsEl = document.getElementById('dsi-limits');
+    const jsonLink = document.getElementById('dsi-json');
+    const submitBtn = document.getElementById('docx-inspect-submit');
+    const ctrl = createProcessingController();
+
+    const addRow = (label, value) => {
+      const row = document.createElement('div');
+      row.className = 'result-row';
+      const l = document.createElement('span');
+      l.className = 'result-row-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'result-row-value';
+      v.textContent = String(value);
+      row.append(l, v);
+      infoEl.appendChild(row);
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      const check = validateDocumentFile(file, ['docx']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      if (!ctrl.startProcessing()) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Inspecting...';
+
+      try {
+        const isDocx = await verifyOfficePackage(file, 'docx');
+        if (!isDocx) throw new Error('This file is not a valid Word (.docx) package.');
+        const report = await inspectDocxStructure(await file.arrayBuffer(), { name: file.name, size: file.size });
+
+        statusEl.textContent = `Status: ${report.status}`;
+        infoEl.replaceChildren();
+        addRow('Filename', `${report.documentInfo.filename} (${formatFileSize(report.documentInfo.fileSizeBytes)})`);
+        addRow('Title / Author', `${report.documentInfo.title || 'Missing'} / ${report.documentInfo.author || 'Missing'}`);
+        if (report.documentInfo.application || report.documentInfo.lastModifiedBy) {
+          addRow(
+            'App / Last Modified By',
+            `${report.documentInfo.application || '-'} / ${report.documentInfo.lastModifiedBy || '-'}`
+          );
+        }
+        if (report.documentInfo.created || report.documentInfo.modified) {
+          addRow(
+            'Created / Modified',
+            `${report.documentInfo.created || '-'} / ${report.documentInfo.modified || '-'}`
+          );
+        }
+        addRow('Paragraphs (Empty)', `${report.documentInfo.paragraphCount} (${report.documentInfo.emptyParagraphs} empty)`);
+        addRow('Words / Characters', `${report.documentInfo.wordCount} / ${report.documentInfo.charCount}`);
+        addRow(
+          'Tables / Media / OLE / Links',
+          `${report.documentInfo.tableCount} / ${report.documentInfo.embeddedImages} / ${report.documentInfo.oleObjectCount || 0} / ${report.documentInfo.hyperlinkCount}`
+        );
+        addRow('Sections / Page Breaks', `${report.documentInfo.sectionCount} / ${report.documentInfo.explicitPageBreaks}`);
+
+        warningsEl.replaceChildren();
+        if (report.warnings.length === 0) {
+          const li = document.createElement('li');
+          li.textContent = 'Healthy: No structural warnings detected.';
+          warningsEl.appendChild(li);
+        } else {
+          report.warnings.forEach((w) => {
+            const li = document.createElement('li');
+            const b = document.createElement('strong');
+            b.textContent = `[${w.label}] `;
+            li.append(b, document.createTextNode(w.message));
+            warningsEl.appendChild(li);
+          });
+        }
+
+        headingsEl.replaceChildren();
+        if (report.headings.length === 0) {
+          const li = document.createElement('li');
+          li.textContent = 'No Heading 1–6 styles found.';
+          headingsEl.appendChild(li);
+        } else {
+          report.headings.forEach((h) => {
+            const li = document.createElement('li');
+            li.textContent = `H${h.level}: ${h.text}`;
+            headingsEl.appendChild(li);
+          });
+        }
+
+        hfEl.replaceChildren();
+        const hfItems = [
+          ...(report.headers || []).map((h) => `Header (${h.part}): ${h.text || '(empty)'}`),
+          ...(report.footers || []).map((f) => `Footer (${f.part}): ${f.text || '(empty)'}`),
+        ];
+        if (hfItems.length === 0) {
+          const li = document.createElement('li');
+          li.textContent = 'No headers or footers found.';
+          hfEl.appendChild(li);
+        } else {
+          hfItems.forEach((txt) => {
+            const li = document.createElement('li');
+            li.textContent = txt;
+            hfEl.appendChild(li);
+          });
+        }
+
+        mediaEl.replaceChildren();
+        const mediaRows = [
+          ...(report.mediaInventory || []).map(
+            (m) => `Media: ${m.filename} (${m.format}, ${formatFileSize(m.sizeBytes)})`
+          ),
+          ...(report.oleInventory || []).map(
+            (o) => `Embedded OLE: ${o.filename} (${o.format}, ${formatFileSize(o.sizeBytes)})`
+          ),
+        ];
+        if (mediaRows.length === 0) {
+          const li = document.createElement('li');
+          li.textContent = 'No embedded media or OLE objects found.';
+          mediaEl.appendChild(li);
+        } else {
+          mediaRows.forEach((txt) => {
+            const li = document.createElement('li');
+            li.textContent = txt;
+            mediaEl.appendChild(li);
+          });
+        }
+
+        linksEl.replaceChildren();
+        if ((report.brokenRelationships || []).length > 0) {
+          report.brokenRelationships.forEach((br) => {
+            const li = document.createElement('li');
+            li.textContent = `[Broken ${br.type}] ${br.id} -> ${br.target} (${br.reason})`;
+            linksEl.appendChild(li);
+          });
+        }
+        if ((report.hyperlinks || []).length === 0) {
+          const li = document.createElement('li');
+          li.textContent = 'No hyperlinks found.';
+          linksEl.appendChild(li);
+        } else {
+          report.hyperlinks.forEach((lk) => {
+            const li = document.createElement('li');
+            li.textContent = `[${lk.kind}] "${lk.label}" -> ${lk.target}`;
+            linksEl.appendChild(li);
+          });
+        }
+
+        ctrl.cleanupUrls();
+        tablesEl.replaceChildren();
+        if (report.tables.length === 0) {
+          const p = document.createElement('p');
+          p.style.margin = '0';
+          p.textContent = 'No tables found.';
+          tablesEl.appendChild(p);
+        } else {
+          report.tables.forEach((t) => {
+            const wrap = document.createElement('div');
+            wrap.style.border = '1px solid var(--color-border)';
+            wrap.style.borderRadius = 'var(--radius-sm)';
+            wrap.style.padding = '8px';
+
+            const top = document.createElement('div');
+            top.style.display = 'flex';
+            top.style.justifyContent = 'space-between';
+            top.style.alignItems = 'center';
+            top.style.gap = '8px';
+            top.style.flexWrap = 'wrap';
+            top.style.marginBottom = '6px';
+
+            const title = document.createElement('strong');
+            title.textContent = `Table ${t.index}: ${t.rows} rows × ${t.cols} cols${t.isEmpty ? ' (Empty)' : ''}`;
+            top.appendChild(title);
+
+            if (t.csv) {
+              const csvBtn = document.createElement('a');
+              csvBtn.className = 'btn btn-ghost';
+              csvBtn.style.fontSize = '0.78rem';
+              csvBtn.style.padding = '2px 8px';
+              csvBtn.href = ctrl.trackUrl(
+                URL.createObjectURL(new Blob([t.csv], { type: 'text/csv;charset=utf-8' }))
+              );
+              csvBtn.download = buildOutputFilename(file.name, `table-${t.index}`, 'csv');
+              csvBtn.textContent = 'Download CSV';
+              top.appendChild(csvBtn);
+            }
+            wrap.appendChild(top);
+
+            if (Array.isArray(t.rowsData) && t.rowsData.length > 0 && !t.isEmpty) {
+              const scroll = document.createElement('div');
+              scroll.style.overflowX = 'auto';
+              const tbl = document.createElement('table');
+              tbl.style.width = '100%';
+              tbl.style.borderCollapse = 'collapse';
+              tbl.style.fontSize = '0.8rem';
+              t.rowsData.slice(0, 10).forEach((r, rIdx) => {
+                const tr = document.createElement('tr');
+                r.slice(0, 10).forEach((cell) => {
+                  const td = document.createElement(rIdx === 0 ? 'th' : 'td');
+                  td.style.border = '1px solid var(--color-border)';
+                  td.style.padding = '4px 6px';
+                  td.style.textAlign = 'left';
+                  td.textContent = cell;
+                  tr.appendChild(td);
+                });
+                tbl.appendChild(tr);
+              });
+              scroll.appendChild(tbl);
+              wrap.appendChild(scroll);
+            }
+            tablesEl.appendChild(wrap);
+          });
+        }
+
+        limitsEl.replaceChildren();
+        (report.limitations || []).forEach((item) => {
+          const li = document.createElement('li');
+          li.textContent = typeof item === 'string' ? item : `${item.label} (${item.status})`;
+          limitsEl.appendChild(li);
+        });
+
+        jsonLink.href = ctrl.trackUrl(
+          URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }))
+        );
+        jsonLink.download = buildOutputFilename(file.name, 'structure-report', 'json');
+
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        ctrl.complete();
+      } catch (err) {
+        errEl.textContent = err?.message || 'Unable to inspect this DOCX file.';
+        errEl.hidden = false;
+        ctrl.fail();
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Inspect Structure';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      infoEl.replaceChildren();
+      warningsEl.replaceChildren();
+      headingsEl.replaceChildren();
+      hfEl.replaceChildren();
+      mediaEl.replaceChildren();
+      linksEl.replaceChildren();
+      tablesEl.replaceChildren();
+      limitsEl.replaceChildren();
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+  }
+</script>
