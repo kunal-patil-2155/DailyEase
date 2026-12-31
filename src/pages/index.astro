@@ -81,23 +81,6 @@ const sortedCategories = [...CATEGORIES].sort((a, b) => a.order - b.order);
     <AdSlot placement="home-between" format="responsive" />
   </div>
 
-  <section id="de-workspace-bar" class="section" aria-label="Your Workspace" style="padding-top:1.5rem;padding-bottom:1.5rem;">
-    <div class="container" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;">
-      <div class="card" style="padding:1rem;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <h2 style="font-size:1rem;margin:0;">Favorites</h2>
-        </div>
-        <div id="de-fav-list" style="display:flex;flex-wrap:wrap;gap:8px;font-size:0.875rem;"></div>
-      </div>
-      <div class="card" style="padding:1rem;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <h2 style="font-size:1rem;margin:0;">Recent Tools</h2>
-          <button type="button" id="de-clear-recent" class="btn btn-ghost" style="font-size:0.8rem;padding:2px 8px;">Clear History</button>
-        </div>
-        <div id="de-recent-list" style="display:flex;flex-wrap:wrap;gap:8px;font-size:0.875rem;"></div>
-      </div>
-    </div>
-  </section>
   <script>
     import { getFavoriteTools, toggleFavoriteTool, getRecentTools, clearRecentTools } from '../lib/utils/personalization.js';
     const favList = document.getElementById('de-fav-list');
