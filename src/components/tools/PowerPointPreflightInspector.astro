@@ -1,0 +1,255 @@
+---
+/**
+ * Client-Side PowerPoint (.pptx) Preflight Inspector (JSZip OOXML, 100% Local)
+ */
+import DocumentWorkspace from '../common/DocumentWorkspace.astro';
+---
+
+<DocumentWorkspace
+  id="pptx-inspect"
+  title="PowerPoint Preflight Inspector"
+  description="Inspect PowerPoint (.pptx) slide structure, metadata, dimensions, speaker notes, media integrity, and preflight warnings locally."
+  inputLabel="Upload PowerPoint Presentation (.pptx)"
+  accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+  hint="Max 50 MB • Inspects OOXML presentation structure & media links locally (does not simulate PowerPoint rendering) • 100% private"
+  resultLabel="PowerPoint Preflight Report"
+  emptyText="Upload a .pptx file and click Inspect Presentation."
+>
+  <Fragment slot="actions">
+    <button type="submit" id="pptx-inspect-submit" class="btn btn-primary">Inspect Presentation</button>
+    <button type="reset" class="btn btn-secondary">Reset</button>
+  </Fragment>
+
+  <Fragment slot="results">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+      <strong id="ppi-status">Status: -</strong>
+      <a id="ppi-json" class="btn btn-secondary" download="pptx-preflight-report.json">Download JSON Report</a>
+    </div>
+    <p class="field-hint" style="margin:0 0 12px;">
+      OOXML package preflight inspection only — exact PowerPoint visual layout, animations, and media decoding are not simulated.
+    </p>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Presentation Information</h3>
+    <div id="ppi-info" class="result-rows" style="margin-bottom:12px;"></div>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Detected Warnings</h3>
+    <ul id="ppi-warnings" style="margin:0 0 12px;padding-left:18px;display:grid;gap:4px;font-size:0.86rem;"></ul>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Media Integrity</h3>
+    <div id="ppi-media-info" class="result-rows" style="margin-bottom:8px;"></div>
+    <ul id="ppi-media-missing" style="margin:0 0 12px;padding-left:18px;display:grid;gap:4px;font-size:0.85rem;"></ul>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Slide-by-Slide Inspection</h3>
+    <ul id="ppi-slides" style="margin:0 0 12px;padding-left:18px;display:grid;gap:6px;font-size:0.85rem;"></ul>
+
+    <h3 style="font-size:0.95rem;margin:0 0 6px;">Inspection Limitations (Not inspected)</h3>
+    <ul id="ppi-limits" style="margin:0;padding-left:18px;display:grid;gap:4px;font-size:0.84rem;color:var(--color-text-secondary);"></ul>
+  </Fragment>
+</DocumentWorkspace>
+
+<script>
+  import {
+    validateDocumentFile,
+    verifyOfficePackage,
+    buildOutputFilename,
+    formatFileSize,
+    createProcessingController,
+  } from '../../lib/calculators/document-studio.js';
+  import { inspectPptxPreflight } from '../../lib/calculators/pptx-inspector.js';
+
+  const root = document.getElementById('pptx-inspect');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('pptx-inspect-file');
+    const errEl = document.getElementById('pptx-inspect-err');
+    const emptyEl = document.getElementById('pptx-inspect-empty');
+    const resultsEl = document.getElementById('pptx-inspect-results');
+    const statusEl = document.getElementById('ppi-status');
+    const infoEl = document.getElementById('ppi-info');
+    const warningsEl = document.getElementById('ppi-warnings');
+    const mediaInfoEl = document.getElementById('ppi-media-info');
+    const mediaMissingEl = document.getElementById('ppi-media-missing');
+    const slidesEl = document.getElementById('ppi-slides');
+    const limitsEl = document.getElementById('ppi-limits');
+    const jsonLink = document.getElementById('ppi-json');
+    const submitBtn = document.getElementById('pptx-inspect-submit');
+    const ctrl = createProcessingController();
+
+    let jsonUrl = null;
+    const clearJsonUrl = () => {
+      if (jsonUrl) {
+        URL.revokeObjectURL(jsonUrl);
+        jsonUrl = null;
+      }
+      if (jsonLink) jsonLink.removeAttribute('href');
+    };
+
+    const addRow = (container, label, value) => {
+      const row = document.createElement('div');
+      row.className = 'result-row';
+      const l = document.createElement('span');
+      l.className = 'result-row-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'result-row-value';
+      v.textContent = String(value);
+      row.append(l, v);
+      container.appendChild(row);
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      const check = validateDocumentFile(file, ['pptx']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      if (!ctrl.startProcessing()) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Inspecting...';
+
+      try {
+        const isPptx = await verifyOfficePackage(file, 'pptx');
+        if (!isPptx) throw new Error('This file is not a valid PowerPoint (.pptx) package.');
+        const report = await inspectPptxPreflight(await file.arrayBuffer(), {
+          name: file.name,
+          size: file.size,
+        });
+
+        const pi = report.presentationInfo;
+        const mi = report.mediaIntegrity;
+
+        statusEl.textContent = `Status: ${report.status}`;
+        infoEl.replaceChildren();
+        addRow(infoEl, 'Filename', `${pi.filename} (${formatFileSize(pi.fileSizeBytes)})`);
+        addRow(infoEl, 'Title / Author', `${pi.title || 'Missing'} / ${pi.author || 'Missing'}`);
+        addRow(infoEl, 'Slides (Hidden)', `${pi.slideCount} (${pi.hiddenSlideCount || 0} hidden)`);
+        addRow(infoEl, 'Masters / Layouts / Comments', `${pi.slideMasterCount || 0} / ${pi.slideLayoutCount || 0} / ${pi.commentCount || 0}`);
+        addRow(
+          infoEl,
+          'Dimensions',
+          `${pi.widthPt}×${pi.heightPt} pt (${pi.widthInches}×${pi.heightInches} in, ${pi.orientation}, ${pi.aspectRatioLabel})`
+        );
+        addRow(
+          infoEl,
+          'Speaker Notes',
+          pi.hasSpeakerNotes ? `${pi.slidesWithNotes} of ${pi.slideCount} slide(s)` : 'None detected'
+        );
+        addRow(infoEl, 'Text Elements / Words', `${pi.totalTextElements} / ${pi.totalWords}`);
+        addRow(infoEl, 'Shapes / Images / Links', `${pi.totalShapes} / ${pi.totalImages} / ${pi.totalHyperlinks}`);
+        addRow(
+          infoEl,
+          'Detected Fonts',
+          pi.detectedFonts.length > 0
+            ? `${pi.detectedFonts.join(', ')} (${pi.embeddedFontCount} embedded)`
+            : `None explicitly declared (${pi.embeddedFontCount} embedded)`
+        );
+
+        warningsEl.replaceChildren();
+        if (report.warnings.length === 0) {
+          const li = document.createElement('li');
+          const b = document.createElement('strong');
+          b.textContent = '[Healthy] ';
+          li.append(b, document.createTextNode('No presentation warnings detected.'));
+          warningsEl.appendChild(li);
+        } else {
+          report.warnings.forEach((w) => {
+            const li = document.createElement('li');
+            const b = document.createElement('strong');
+            b.textContent = `[${w.status}] `;
+            li.append(b, document.createTextNode(w.message));
+            warningsEl.appendChild(li);
+          });
+        }
+
+        mediaInfoEl.replaceChildren();
+        addRow(mediaInfoEl, 'Package Media Files', mi.packageMediaFiles.length);
+        addRow(
+          mediaInfoEl,
+          'Referenced / Present / Missing',
+          `${mi.referencedMediaCount} / ${mi.presentMediaCount} / ${mi.missingMediaCount}`
+        );
+
+        mediaMissingEl.replaceChildren();
+        if (mi.missingMediaList.length === 0) {
+          const li = document.createElement('li');
+          li.textContent =
+            mi.referencedMediaCount > 0
+              ? 'All referenced internal media paths exist in the package (decoding fidelity is not inspected).'
+              : 'No internal media relationships referenced.';
+          mediaMissingEl.appendChild(li);
+        } else {
+          mi.missingMediaList.forEach((m) => {
+            const li = document.createElement('li');
+            li.textContent = `Slide ${m.slideNumber}: Missing referenced media ${m.target}`;
+            mediaMissingEl.appendChild(li);
+          });
+        }
+
+        slidesEl.replaceChildren();
+        report.slides.forEach((s) => {
+          const li = document.createElement('li');
+          const flags = [];
+          if (s.isHidden) flags.push('Hidden');
+          if (s.isEmpty) flags.push('Empty');
+          else if (s.isLowText) flags.push('Low text');
+          if (s.hasSpeakerNotes) flags.push(`Notes (${s.notesWordCount} words)`);
+          if (s.missingMedia.length > 0) flags.push(`Missing media: ${s.missingMedia.length}`);
+          if (s.unsupportedElements.length > 0) {
+            flags.push(`Complex: ${s.unsupportedElements.join(', ')}`);
+          }
+          const flagText = flags.length > 0 ? ` — ${flags.join(' • ')}` : '';
+          li.textContent = `Slide ${s.slideNumber}: ${s.textElementCount} text (${s.wordCount} words), ${s.shapeCount} shapes, ${s.imageCount} images, ${s.hyperlinkCount} links${flagText}`;
+          slidesEl.appendChild(li);
+        });
+
+        limitsEl.replaceChildren();
+        report.limitations.forEach((lim) => {
+          const li = document.createElement('li');
+          li.textContent = `${lim.label} (${lim.status})`;
+          limitsEl.appendChild(li);
+        });
+
+        clearJsonUrl();
+        const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+        jsonUrl = URL.createObjectURL(blob);
+        jsonLink.href = jsonUrl;
+        jsonLink.download = buildOutputFilename(file.name, 'preflight-report', 'json');
+
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        ctrl.complete();
+      } catch (err) {
+        const msg = err?.message || 'Could not inspect this PowerPoint (.pptx) file.';
+        errEl.textContent = msg;
+        errEl.hidden = false;
+        ctrl.fail(msg);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Inspect Presentation';
+      }
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      clearJsonUrl();
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Inspect Presentation';
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+      infoEl.replaceChildren();
+      warningsEl.replaceChildren();
+      mediaInfoEl.replaceChildren();
+      mediaMissingEl.replaceChildren();
+      slidesEl.replaceChildren();
+      limitsEl.replaceChildren();
+      statusEl.textContent = 'Status: -';
+    });
+
+    window.addEventListener('pagehide', clearJsonUrl);
+  }
+</script>

@@ -327,5 +327,7 @@
       dlAllBtn.hidden = true;
       revokeAll();
     });
+
+    window.addEventListener('pagehide', revokeAll);
   }
 </script>

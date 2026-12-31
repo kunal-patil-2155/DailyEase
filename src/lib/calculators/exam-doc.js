@@ -16,25 +16,37 @@ export function validateExamDocument(actual, spec) {
     issues.push(`Format ${actual.mime} is not in allowed formats (${spec.formats.join(', ')}).`);
   }
 
-  const kb = actual.sizeBytes / 1024;
-  if (kb < spec.minKb) {
-    issues.push(`File size (${kb.toFixed(1)} KB) is below minimum ${spec.minKb} KB.`);
-  }
-  if (kb > spec.maxKb) {
-    issues.push(`File size (${kb.toFixed(1)} KB) exceeds maximum ${spec.maxKb} KB.`);
+  const sizeBytes = Number(actual.sizeBytes);
+  const width = Number(actual.width);
+  const height = Number(actual.height);
+
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) {
+    issues.push('File size is invalid.');
+  } else {
+    const kb = sizeBytes / 1024;
+    if (kb < spec.minKb) {
+      issues.push(`File size (${kb.toFixed(1)} KB) is below minimum ${spec.minKb} KB.`);
+    }
+    if (kb > spec.maxKb) {
+      issues.push(`File size (${kb.toFixed(1)} KB) exceeds maximum ${spec.maxKb} KB.`);
+    }
   }
 
-  if (spec.minWidth && actual.width < spec.minWidth) {
-    issues.push(`Width (${actual.width} px) is below minimum ${spec.minWidth} px.`);
-  }
-  if (spec.maxWidth && actual.width > spec.maxWidth) {
-    issues.push(`Width (${actual.width} px) exceeds maximum ${spec.maxWidth} px.`);
-  }
-  if (spec.minHeight && actual.height < spec.minHeight) {
-    issues.push(`Height (${actual.height} px) is below minimum ${spec.minHeight} px.`);
-  }
-  if (spec.maxHeight && actual.height > spec.maxHeight) {
-    issues.push(`Height (${actual.height} px) exceeds maximum ${spec.maxHeight} px.`);
+  if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) {
+    issues.push('Image dimensions are invalid.');
+  } else {
+    if (spec.minWidth && width < spec.minWidth) {
+      issues.push(`Width (${width} px) is below minimum ${spec.minWidth} px.`);
+    }
+    if (spec.maxWidth && width > spec.maxWidth) {
+      issues.push(`Width (${width} px) exceeds maximum ${spec.maxWidth} px.`);
+    }
+    if (spec.minHeight && height < spec.minHeight) {
+      issues.push(`Height (${height} px) is below minimum ${spec.minHeight} px.`);
+    }
+    if (spec.maxHeight && height > spec.maxHeight) {
+      issues.push(`Height (${height} px) exceeds maximum ${spec.maxHeight} px.`);
+    }
   }
 
   return { ok: issues.length === 0, issues };

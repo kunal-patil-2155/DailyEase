@@ -1,0 +1,448 @@
+---
+/**
+ * Client-Side JSON Formatter, Validator & Tree Inspector (100% Local, Zero Eval)
+ */
+---
+
+<div id="json-formatter" class="card" style="padding:16px;">
+  <div style="margin-bottom:12px;">
+    <h2 style="font-size:1.1rem;margin:0 0 4px;">JSON Formatter, Validator &amp; Tree Inspector</h2>
+    <p class="field-hint" style="margin:0;">
+      Strict RFC 8259 JSON validation, formatting, minification, key sorting, and lazy tree inspection — 100% local in your browser.
+    </p>
+  </div>
+
+  <form id="jf-form" novalidate>
+    <div class="jf-toolbar">
+      <div class="field-group" style="margin:0;flex:1;min-width:210px;">
+        <label class="field-label" for="jf-file">Upload JSON File (.json) — Optional</label>
+        <input id="jf-file" type="file" accept=".json,application/json" class="field-input" />
+      </div>
+      <div class="field-group" style="margin:0;min-width:150px;">
+        <label class="field-label" for="jf-indent">Indentation</label>
+        <select id="jf-indent" class="field-input">
+          <option value="2" selected>2 spaces</option>
+          <option value="4">4 spaces</option>
+          <option value="tab">Tab</option>
+        </select>
+      </div>
+      <label class="jf-check">
+        <input type="checkbox" id="jf-sort-keys" />
+        <span>Sort object keys</span>
+      </label>
+    </div>
+
+    <div class="jf-grid">
+      <div class="field-group" style="margin:0;">
+        <label class="field-label" for="jf-input">Input JSON</label>
+        <textarea
+          id="jf-input"
+          class="field-input"
+          rows="16"
+          placeholder='{"app": "DailyEase", "local": true, "items": [1, 2, 3]}'
+          style="font-family:var(--font-mono, monospace);font-size:0.86rem;line-height:1.5;resize:vertical;"
+        ></textarea>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+          <button type="submit" id="jf-format-btn" class="btn btn-primary">Format &amp; Validate</button>
+          <button type="button" id="jf-minify-btn" class="btn btn-secondary">Minify</button>
+          <button type="reset" id="jf-reset-btn" class="btn btn-ghost">Reset</button>
+        </div>
+        <div id="jf-err" class="alert alert-error" role="alert" hidden style="margin-top:10px;"></div>
+      </div>
+
+      <div class="field-group" style="margin:0;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+          <label class="field-label" for="jf-output" style="margin:0;">Formatted Output</label>
+          <strong id="jf-status" style="font-size:0.85rem;">Status: Ready</strong>
+        </div>
+        <textarea
+          id="jf-output"
+          class="field-input"
+          rows="16"
+          readonly
+          placeholder="Formatted or minified JSON output will appear here..."
+          style="font-family:var(--font-mono, monospace);font-size:0.86rem;line-height:1.5;resize:vertical;"
+        ></textarea>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+          <button type="button" id="jf-copy-btn" class="btn btn-secondary" disabled>Copy Output</button>
+          <a id="jf-download" class="btn btn-secondary" download="formatted.json" aria-disabled="true" hidden>Download .json</a>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <section id="jf-inspector" hidden style="margin-top:16px;padding-top:14px;border-top:1px solid var(--color-border);">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+      <h3 style="font-size:1rem;margin:0;">Structure &amp; Tree Inspector</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="jf-expand-all" class="btn btn-ghost">Expand Visible</button>
+        <button type="button" id="jf-collapse-all" class="btn btn-ghost">Collapse All</button>
+      </div>
+    </div>
+
+    <div id="jf-stats" class="result-rows" style="margin-bottom:12px;"></div>
+    <p id="jf-tree-notice" class="field-hint" hidden style="margin:0 0 8px;"></p>
+    <div
+      id="jf-tree"
+      class="jf-tree-box"
+      role="region"
+      aria-label="JSON Tree View"
+    ></div>
+  </section>
+</div>
+
+<style>
+  .jf-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+    margin-bottom: 12px;
+  }
+  .jf-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  .jf-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .jf-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .jf-tree-box {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    padding: 12px;
+    max-height: 420px;
+    overflow: auto;
+    font-family: var(--font-mono, monospace);
+    font-size: 0.84rem;
+    line-height: 1.55;
+  }
+  :global(.jf-node) {
+    margin-left: 14px;
+  }
+  :global(.jf-node-root) {
+    margin-left: 0;
+  }
+  :global(.jf-summary) {
+    cursor: pointer;
+    list-style-position: outside;
+  }
+  :global(.jf-key) {
+    color: var(--color-accent, #2563eb);
+    font-weight: 600;
+  }
+  :global(.jf-type-string) {
+    color: #15803d;
+    word-break: break-word;
+  }
+  :global([data-theme='dark'] .jf-type-string) {
+    color: #4ade80;
+  }
+  :global(.jf-type-number) {
+    color: #b45309;
+  }
+  :global([data-theme='dark'] .jf-type-number) {
+    color: #fbbf24;
+  }
+  :global(.jf-type-boolean) {
+    color: #7c3aed;
+    font-weight: 600;
+  }
+  :global([data-theme='dark'] .jf-type-boolean) {
+    color: #c4b5fd;
+  }
+  :global(.jf-type-null) {
+    color: var(--color-text-secondary);
+    font-style: italic;
+  }
+  :global(.jf-meta) {
+    color: var(--color-text-secondary);
+    font-size: 0.8rem;
+  }
+</style>
+
+<script>
+  import {
+    validateDocumentFile,
+    buildOutputFilename,
+    formatFileSize,
+    createProcessingController,
+  } from '../../lib/calculators/document-studio.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
+  import {
+    formatJson,
+    getJsonValueType,
+    MAX_JSON_BYTES,
+    MAX_TREE_NODES,
+  } from '../../lib/calculators/json-tools.js';
+
+  const root = document.getElementById('json-formatter');
+  if (root) {
+    const form = document.getElementById('jf-form');
+    const fileInput = document.getElementById('jf-file');
+    const indentSelect = document.getElementById('jf-indent');
+    const sortKeysCheck = document.getElementById('jf-sort-keys');
+    const inputEl = document.getElementById('jf-input');
+    const outputEl = document.getElementById('jf-output');
+    const errEl = document.getElementById('jf-err');
+    const statusEl = document.getElementById('jf-status');
+    const copyBtn = document.getElementById('jf-copy-btn');
+    const dlLink = document.getElementById('jf-download');
+    const minifyBtn = document.getElementById('jf-minify-btn');
+    const inspectorEl = document.getElementById('jf-inspector');
+    const statsEl = document.getElementById('jf-stats');
+    const treeNoticeEl = document.getElementById('jf-tree-notice');
+    const treeEl = document.getElementById('jf-tree');
+    const expandBtn = document.getElementById('jf-expand-all');
+    const collapseBtn = document.getElementById('jf-collapse-all');
+    const ctrl = createProcessingController();
+
+    let activeFilename = 'data.json';
+    let downloadUrl = null;
+    let renderedNodeCount = 0;
+
+    const clearDownloadUrl = () => {
+      if (downloadUrl) {
+        URL.revokeObjectURL(downloadUrl);
+        downloadUrl = null;
+      }
+      dlLink.hidden = true;
+      dlLink.setAttribute('aria-disabled', 'true');
+      dlLink.removeAttribute('href');
+    };
+
+    const getIndentValue = () => {
+      const v = indentSelect.value;
+      if (v === 'tab') return '\t';
+      return Number(v) === 4 ? 4 : 2;
+    };
+
+    const addStatRow = (label, value) => {
+      const row = document.createElement('div');
+      row.className = 'result-row';
+      const l = document.createElement('span');
+      l.className = 'result-row-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'result-row-value';
+      v.textContent = String(value);
+      row.append(l, v);
+      statsEl.appendChild(row);
+    };
+
+    const appendValueSpan = (parent, val) => {
+      const type = getJsonValueType(val);
+      const span = document.createElement('span');
+      span.className = `jf-type-${type}`;
+      span.textContent = type === 'string' ? JSON.stringify(val) : String(val);
+      parent.appendChild(span);
+    };
+
+    /**
+     * Lazy, non-recursive node builder: creates shallow DOM for container nodes
+     * and populates direct children only when expanded, avoiding stack overflow and DOM bloat.
+     */
+    const createTreeNode = (keyLabel, val, isRoot = false) => {
+      if (renderedNodeCount >= MAX_TREE_NODES) return null;
+      renderedNodeCount++;
+
+      const type = getJsonValueType(val);
+      if (type !== 'object' && type !== 'array') {
+        const div = document.createElement('div');
+        div.className = isRoot ? 'jf-node-root' : 'jf-node';
+        if (keyLabel !== null) {
+          const kSpan = document.createElement('span');
+          kSpan.className = 'jf-key';
+          kSpan.textContent = keyLabel;
+          div.append(kSpan, document.createTextNode(': '));
+        }
+        appendValueSpan(div, val);
+        return div;
+      }
+
+      const entries = Array.isArray(val)
+        ? val.map((item, idx) => [String(idx), item])
+        : Object.keys(val).map((k) => [k, val[k]]);
+
+      const details = document.createElement('details');
+      details.className = isRoot ? 'jf-node-root' : 'jf-node';
+
+      const summary = document.createElement('summary');
+      summary.className = 'jf-summary';
+      if (keyLabel !== null) {
+        const kSpan = document.createElement('span');
+        kSpan.className = 'jf-key';
+        kSpan.textContent = keyLabel;
+        summary.append(kSpan, document.createTextNode(': '));
+      }
+      const meta = document.createElement('span');
+      meta.className = 'jf-meta';
+      meta.textContent =
+        type === 'array'
+          ? `Array(${entries.length})`
+          : `Object(${entries.length} ${entries.length === 1 ? 'key' : 'keys'})`;
+      summary.appendChild(meta);
+      details.appendChild(summary);
+
+      const childrenWrap = document.createElement('div');
+      details.appendChild(childrenWrap);
+
+      let hydrated = false;
+      const hydrateChildren = () => {
+        if (hydrated) return;
+        hydrated = true;
+        if (entries.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'jf-node jf-meta';
+          empty.textContent = type === 'array' ? '(empty array)' : '(empty object)';
+          childrenWrap.appendChild(empty);
+          return;
+        }
+        for (const [childKey, childVal] of entries) {
+          const childEl = createTreeNode(childKey, childVal, false);
+          if (!childEl) {
+            treeNoticeEl.textContent = `Tree preview capped at ${MAX_TREE_NODES} rendered nodes for browser responsiveness; full JSON output above is complete.`;
+            treeNoticeEl.hidden = false;
+            break;
+          }
+          childrenWrap.appendChild(childEl);
+        }
+      };
+
+      details.addEventListener('toggle', () => {
+        if (details.open) hydrateChildren();
+      });
+
+      if (isRoot) {
+        details.open = true;
+        hydrateChildren();
+      }
+
+      return details;
+    };
+
+    const runAction = (minify) => {
+      errEl.hidden = true;
+      if (!ctrl.startProcessing()) return;
+
+      const result = formatJson(inputEl.value, {
+        indent: getIndentValue(),
+        minify,
+        sortKeys: sortKeysCheck.checked,
+      });
+
+      if (!result.ok) {
+        statusEl.textContent = result.isEmpty ? 'Status: Empty' : 'Status: Invalid JSON';
+        errEl.textContent = result.error;
+        errEl.hidden = false;
+        ctrl.fail(result.error);
+        return;
+      }
+
+      outputEl.value = result.formatted;
+      copyBtn.disabled = false;
+      statusEl.textContent = `Status: Valid JSON (${result.stats.rootType})`;
+
+      clearDownloadUrl();
+      const blob = new Blob([result.formatted], { type: 'application/json' });
+      downloadUrl = URL.createObjectURL(blob);
+      dlLink.href = downloadUrl;
+      dlLink.download = buildOutputFilename(
+        activeFilename,
+        minify ? 'minified' : 'formatted',
+        'json'
+      );
+      dlLink.removeAttribute('aria-disabled');
+      dlLink.hidden = false;
+
+      const st = result.stats;
+      statsEl.replaceChildren();
+      addStatRow('Root Type', st.rootType);
+      addStatRow('Total Object Keys', st.totalKeys);
+      addStatRow('Total Array Elements', st.totalArrayElements);
+      addStatRow('Objects / Arrays', `${st.objectCount} / ${st.arrayCount}`);
+      addStatRow('Max Nesting Depth', st.maxDepth);
+      addStatRow('Input Size', formatFileSize(st.inputBytes));
+
+      renderedNodeCount = 0;
+      treeNoticeEl.hidden = true;
+      treeEl.replaceChildren();
+      const rootNode = createTreeNode(null, result.value, true);
+      if (rootNode) treeEl.appendChild(rootNode);
+
+      inspectorEl.hidden = false;
+      ctrl.complete();
+    };
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const check = validateDocumentFile(file, ['json']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      if (file.size > MAX_JSON_BYTES) {
+        errEl.textContent = 'JSON file exceeds the 10 MB browser limit.';
+        errEl.hidden = false;
+        return;
+      }
+      activeFilename = file.name || 'data.json';
+      inputEl.value = await file.text();
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      runAction(false);
+    });
+
+    minifyBtn.addEventListener('click', () => {
+      runAction(true);
+    });
+
+    bindCopyButton(copyBtn, () => outputEl.value);
+
+    expandBtn.addEventListener('click', () => {
+      treeEl.querySelectorAll('details').forEach((d) => {
+        d.open = true;
+      });
+    });
+
+    collapseBtn.addEventListener('click', () => {
+      const all = Array.from(treeEl.querySelectorAll('details'));
+      all.forEach((d, i) => {
+        d.open = i === 0;
+      });
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      clearDownloadUrl();
+      activeFilename = 'data.json';
+      outputEl.value = '';
+      copyBtn.disabled = true;
+      errEl.hidden = true;
+      inspectorEl.hidden = true;
+      statsEl.replaceChildren();
+      treeEl.replaceChildren();
+      treeNoticeEl.hidden = true;
+      statusEl.textContent = 'Status: Ready';
+    });
+
+    window.addEventListener('pagehide', clearDownloadUrl);
+  }
+</script>

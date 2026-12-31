@@ -6,12 +6,14 @@
 
 <div class="calc-layout" id="jpg-to-pdf">
   <form class="card calc-form" novalidate>
-    <div class="field-group">
+    <div class="field-group dropzone">
       <label class="field-label" for="j2p-files">1. Upload Images (JPG, JPEG, PNG)</label>
-      <input id="j2p-files" type="file" accept="image/jpeg,image/png" multiple class="field-input" aria-describedby="j2p-err" />
+      <input id="j2p-files" type="file" accept="image/jpeg,image/png" multiple class="field-input" aria-describedby="j2p-hint j2p-err" />
+      <p id="j2p-hint" class="field-hint" style="margin-top:6px;">Up to 30 images • Max 25 MB each • 100 MB total • 100% local</p>
       <p id="j2p-err" class="field-error" role="alert" hidden></p>
     </div>
 
+    <p id="j2p-summary" class="field-hint" style="margin:0 0 8px;" hidden></p>
     <ul id="j2p-list" style="list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px;"></ul>
 
     <div class="calc-row-inline">
@@ -81,13 +83,26 @@
     let files = [];
     let outUrl = '';
 
+    const summaryEl = document.getElementById('j2p-summary');
+    const formatSize = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(2)} MB` : `${(bytes / 1024).toFixed(1)} KB`);
+
     const renderList = () => {
       listEl.replaceChildren();
+      if (summaryEl) {
+        if (files.length === 0) {
+          summaryEl.hidden = true;
+          summaryEl.textContent = '';
+        } else {
+          const totalBytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
+          summaryEl.textContent = `${files.length} image${files.length === 1 ? '' : 's'} • ${formatSize(totalBytes)}`;
+          summaryEl.hidden = false;
+        }
+      }
       files.forEach((f, idx) => {
         const li = document.createElement('li');
         li.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:0.85rem;';
         const name = document.createElement('span');
-        name.textContent = `${idx + 1}. ${f.name}`;
+        name.textContent = `${idx + 1}. ${f.name} (${formatSize(f.size || 0)})`;
         const btns = document.createElement('div');
         btns.style.cssText = 'display:flex;gap:4px;';
         if (idx > 0) {
@@ -98,6 +113,15 @@
           up.setAttribute('aria-label', `Move ${f.name} up`);
           up.onclick = () => { files = reorderItems(files, idx, idx - 1); renderList(); };
           btns.appendChild(up);
+        }
+        if (idx < files.length - 1) {
+          const dn = document.createElement('button');
+          dn.type = 'button';
+          dn.className = 'btn btn-ghost';
+          dn.textContent = '↓';
+          dn.setAttribute('aria-label', `Move ${f.name} down`);
+          dn.onclick = () => { files = reorderItems(files, idx, idx + 1); renderList(); };
+          btns.appendChild(dn);
         }
         const rm = document.createElement('button');
         rm.type = 'button';
@@ -111,22 +135,54 @@
       });
     };
 
-    fileInput.addEventListener('change', () => {
+    const syncOrientationState = () => {
+      orientSel.disabled = sizeSel.value === 'original';
+    };
+    sizeSel.addEventListener('change', syncOrientationState);
+    syncOrientationState();
+
+    const appendFiles = (incoming) => {
       errEl.hidden = true;
-      const selected = Array.from(fileInput.files || []).filter((f) => ['image/jpeg', 'image/png'].includes(f.type));
-      if (selected.length > 0) {
-        const batchCheck = validateImageBatch(selected);
-        if (!batchCheck.ok) {
-          errEl.textContent = batchCheck.error;
-          errEl.hidden = false;
-          files = [];
-          renderList();
-          return;
-        }
+      if (!incoming || incoming.length === 0) return;
+      const unsupported = incoming.find(
+        (f) => !['image/jpeg', 'image/png'].includes(f.type) && !/\.(jpe?g|png)$/i.test(f.name || '')
+      );
+      if (unsupported) {
+        errEl.textContent = `${unsupported.name || 'File'} is not a supported JPG or PNG image.`;
+        errEl.hidden = false;
+        return;
       }
-      files = selected;
+      const combined = [...files, ...incoming];
+      const batchCheck = validateImageBatch(combined);
+      if (!batchCheck.ok) {
+        errEl.textContent = batchCheck.error;
+        errEl.hidden = false;
+        return;
+      }
+      files = combined;
       renderList();
+    };
+
+    fileInput.addEventListener('change', () => {
+      appendFiles(Array.from(fileInput.files || []));
+      fileInput.value = '';
     });
+
+    const dropzone = root.querySelector('.dropzone');
+    if (dropzone) {
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('is-dragover');
+      });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('is-dragover');
+      });
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('is-dragover');
+        appendFiles(Array.from(e.dataTransfer?.files || []));
+      });
+    }
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -200,6 +256,10 @@
       errEl.hidden = true;
       resultsEl.hidden = true;
       emptyEl.hidden = false;
+      if (outUrl) { URL.revokeObjectURL(outUrl); outUrl = ''; }
+    });
+
+    window.addEventListener('pagehide', () => {
       if (outUrl) { URL.revokeObjectURL(outUrl); outUrl = ''; }
     });
   }

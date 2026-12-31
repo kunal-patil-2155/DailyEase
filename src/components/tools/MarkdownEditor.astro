@@ -1,0 +1,323 @@
+---
+/**
+ * Client-Side Split-Pane Markdown Editor (100% Local, Sanitized HTML)
+ */
+---
+
+<div id="markdown-editor" class="card" style="padding:16px;">
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px;">
+    <div style="display:flex;gap:6px;" class="md-mobile-tabs">
+      <button type="button" id="md-tab-edit" class="btn btn-secondary" aria-pressed="true">Editor</button>
+      <button type="button" id="md-tab-preview" class="btn btn-ghost" aria-pressed="false">Preview</button>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <label class="btn btn-secondary" for="md-file" style="cursor:pointer;display:inline-flex;align-items:center;">Open .md</label>
+      <input id="md-file" type="file" accept=".md,.markdown,text/markdown,text/plain" hidden />
+      <button type="button" id="md-copy-md" class="btn btn-secondary">Copy MD</button>
+      <button type="button" id="md-copy-html" class="btn btn-secondary">Copy HTML</button>
+      <button type="button" id="md-clear-draft" class="btn btn-ghost">Clear</button>
+      <a id="md-download-html" class="btn btn-secondary" download="document.html" href="#">Download .html</a>
+      <a id="md-download" class="btn btn-primary" download="document.md" href="#">Download .md</a>
+    </div>
+  </div>
+
+  <p id="md-err" class="field-error" role="alert" hidden style="margin-bottom:10px;"></p>
+
+  <div class="md-toolbar" role="toolbar" aria-label="Markdown formatting toolbar">
+    <button type="button" class="btn btn-ghost md-tb-btn" data-md-action="h1" title="Heading 1">H1</button>
+    <button type="button" class="btn btn-ghost md-tb-btn" data-md-action="h2" title="Heading 2">H2</button>
+    <button type="button" class="btn btn-ghost md-tb-btn" data-md-action="h3" title="Heading 3">H3</button>
+    <button type="button" class="btn btn-ghost md-tb-btn" data-md-action="bold" title="Bold (Ctrl/Cmd+B)" aria-label="Bold"><strong>B</strong></button>
+    <button type="button" class="btn btn-ghost md-tb-btn" data-md-action="italic" title="Italic (Ctrl/Cmd+I)" aria-label="Italic"><em>I</em></button>
+    <button type="button" class="btn btn-ghost md-tb-btn" data-md-action="link" title="Link (Ctrl/Cmd+K)">Link</button>
+    <button type="button" class="btn btn-ghost md-tb-btn" data-md-action="inlineCode" title="Inline Code">`Code`</button>
+    <button type="button" class="btn btn-ghost md-tb-btn" data-md-action="codeBlock" title="Code Block">Block</button>
+    <button type="button" class="btn btn-ghost md-tb-btn" data-md-action="list" title="Bullet List">List</button>
+    <button type="button" class="btn btn-ghost md-tb-btn" data-md-action="quote" title="Blockquote">Quote</button>
+    <button type="button" class="btn btn-ghost md-tb-btn" data-md-action="table" title="Insert Table">Table</button>
+  </div>
+
+  <div class="md-split">
+    <div id="md-pane-edit" class="field-group" style="margin:0;">
+      <label class="field-label" for="md-input">Markdown</label>
+      <textarea
+        id="md-input"
+        class="field-input"
+        rows="16"
+        placeholder="# Heading&#10;&#10;Write **Markdown** here..."
+        style="font-family:var(--font-mono, monospace);font-size:0.88rem;line-height:1.55;"
+      ></textarea>
+    </div>
+    <div id="md-pane-preview" class="field-group md-pane-hidden" style="margin:0;">
+      <span class="field-label">Live Preview</span>
+      <article
+        id="md-preview"
+        class="md-preview-box"
+        style="min-height:320px;padding:14px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);overflow-x:auto;line-height:1.6;"
+      ></article>
+    </div>
+  </div>
+
+  <div class="field-hint" style="margin-top:10px;display:flex;gap:16px;">
+    <span>Words: <strong id="md-words">0</strong></span>
+    <span>Characters: <strong id="md-chars">0</strong></span>
+  </div>
+</div>
+
+<style>
+  .md-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 10px;
+    padding: 6px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-subtle, rgba(148, 163, 184, 0.08));
+  }
+  .md-tb-btn {
+    padding: 4px 9px;
+    font-size: 0.8rem;
+    min-height: 30px;
+  }
+  .md-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .md-mobile-tabs {
+    display: none;
+  }
+  @media (max-width: 767px) {
+    .md-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 10px;
+    padding: 6px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-subtle, rgba(148, 163, 184, 0.08));
+  }
+  .md-tb-btn {
+    padding: 4px 9px;
+    font-size: 0.8rem;
+    min-height: 30px;
+  }
+  .md-split {
+      grid-template-columns: 1fr;
+    }
+    .md-mobile-tabs {
+      display: flex !important;
+    }
+    .md-pane-hidden {
+      display: none !important;
+    }
+  }
+  .md-preview-box :global(table) {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0;
+  }
+  .md-preview-box :global(th),
+  .md-preview-box :global(td) {
+    border: 1px solid var(--color-border);
+    padding: 6px 8px;
+    text-align: left;
+  }
+  .md-preview-box :global(pre) {
+    background: var(--color-bg-subtle, rgba(148, 163, 184, 0.12));
+    padding: 10px;
+    border-radius: var(--radius-sm);
+    overflow-x: auto;
+  }
+</style>
+
+<script>
+  import {
+    markdownToSafeHtml,
+    buildStandaloneHtml,
+    getTextStats,
+    applyMarkdownFormat,
+    validateMarkdownFile,
+  } from '../../lib/calculators/text-markdown.js';
+  import { buildOutputFilename, createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('markdown-editor');
+  if (root) {
+    const input = document.getElementById('md-input');
+    const preview = document.getElementById('md-preview');
+    const fileInput = document.getElementById('md-file');
+    const errEl = document.getElementById('md-err');
+    const dlLink = document.getElementById('md-download');
+    const dlHtmlLink = document.getElementById('md-download-html');
+    const copyMdBtn = document.getElementById('md-copy-md');
+    const copyHtmlBtn = document.getElementById('md-copy-html');
+    const clearDraftBtn = document.getElementById('md-clear-draft');
+    const tabEdit = document.getElementById('md-tab-edit');
+    const tabPrev = document.getElementById('md-tab-preview');
+    const paneEdit = document.getElementById('md-pane-edit');
+    const panePrev = document.getElementById('md-pane-preview');
+    const ctrl = createProcessingController();
+    const DRAFT_KEY = 'dailyease_md_draft_v1';
+    const DEBOUNCE_MS = 200;
+
+    let latestHtml = '';
+    let renderTimer = null;
+    let currentName = 'document.md';
+
+    // Restore saved draft only if editor is currently empty (prevents overwriting newer content)
+    try {
+      const saved = localStorage.getItem(DRAFT_KEY);
+      if (saved && !input.value) {
+        const parsedDraft = JSON.parse(saved);
+        if (parsedDraft && typeof parsedDraft.text === 'string' && parsedDraft.text.length > 0) {
+          input.value = parsedDraft.text;
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    const render = () => {
+      latestHtml = markdownToSafeHtml(input.value);
+      const parsed = new DOMParser().parseFromString(latestHtml || '<p>Preview appears here...</p>', 'text/html');
+      preview.replaceChildren(...Array.from(parsed.body.childNodes));
+
+      const { words, chars } = getTextStats(input.value);
+      document.getElementById('md-words').textContent = String(words);
+      document.getElementById('md-chars').textContent = String(chars);
+
+      try {
+        if (input.value) {
+          localStorage.setItem(DRAFT_KEY, JSON.stringify({ text: input.value, updatedAt: Date.now() }));
+        } else {
+          localStorage.removeItem(DRAFT_KEY);
+        }
+      } catch {
+        // Ignore storage quota errors
+      }
+    };
+
+    const scheduleRender = () => {
+      clearTimeout(renderTimer);
+      renderTimer = setTimeout(render, DEBOUNCE_MS);
+    };
+
+    const runFormatAction = (action) => {
+      const res = applyMarkdownFormat(
+        input.value,
+        input.selectionStart,
+        input.selectionEnd,
+        action
+      );
+      input.value = res.value;
+      input.focus();
+      input.setSelectionRange(res.selectionStart, res.selectionEnd);
+      clearTimeout(renderTimer);
+      render();
+    };
+
+    root.querySelectorAll('[data-md-action]').forEach((btn) => {
+      btn.addEventListener('click', () => runFormatAction(btn.dataset.mdAction));
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 'b') {
+        e.preventDefault();
+        runFormatAction('bold');
+      } else if (key === 'i') {
+        e.preventDefault();
+        runFormatAction('italic');
+      } else if (key === 'k') {
+        e.preventDefault();
+        runFormatAction('link');
+      }
+    });
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const check = validateMarkdownFile(file);
+      if (!check.valid) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        fileInput.value = '';
+        return;
+      }
+      currentName = file.name || 'document.md';
+      input.value = await file.text();
+      clearTimeout(renderTimer);
+      render();
+      fileInput.value = '';
+    });
+
+    input.addEventListener('input', scheduleRender);
+    render();
+
+    dlLink.addEventListener('click', () => {
+      ctrl.cleanupUrls();
+      dlLink.download = currentName;
+      dlLink.href = ctrl.trackUrl(
+        URL.createObjectURL(new Blob([input.value], { type: 'text/markdown;charset=utf-8' }))
+      );
+    });
+
+    dlHtmlLink.addEventListener('click', () => {
+      clearTimeout(renderTimer);
+      render();
+      const title = currentName.replace(/\.[^.]+$/, '') || 'Document';
+      const standalone = buildStandaloneHtml(latestHtml, title);
+      ctrl.cleanupUrls();
+      dlHtmlLink.download = buildOutputFilename(currentName, '', 'html');
+      dlHtmlLink.href = ctrl.trackUrl(
+        URL.createObjectURL(new Blob([standalone], { type: 'text/html;charset=utf-8' }))
+      );
+    });
+
+    clearDraftBtn.addEventListener('click', () => {
+      if (!input.value || window.confirm('Clear editor and saved local draft?')) {
+        clearTimeout(renderTimer);
+        input.value = '';
+        currentName = 'document.md';
+        errEl.hidden = true;
+        ctrl.cleanupUrls();
+        dlLink.href = '#';
+        dlHtmlLink.href = '#';
+        try { localStorage.removeItem(DRAFT_KEY); } catch {}
+        render();
+      }
+    });
+
+    tabEdit.addEventListener('click', () => {
+      paneEdit.classList.remove('md-pane-hidden');
+      panePrev.classList.add('md-pane-hidden');
+      tabEdit.setAttribute('aria-pressed', 'true');
+      tabPrev.setAttribute('aria-pressed', 'false');
+    });
+    tabPrev.addEventListener('click', () => {
+      clearTimeout(renderTimer);
+      render();
+      panePrev.classList.remove('md-pane-hidden');
+      paneEdit.classList.add('md-pane-hidden');
+      tabPrev.setAttribute('aria-pressed', 'true');
+      tabEdit.setAttribute('aria-pressed', 'false');
+    });
+
+    bindCopyButton(copyMdBtn, () => input.value);
+    bindCopyButton(copyHtmlBtn, () => {
+      clearTimeout(renderTimer);
+      render();
+      return latestHtml;
+    });
+
+    window.addEventListener('pagehide', () => {
+      clearTimeout(renderTimer);
+      ctrl.cleanupUrls();
+    });
+  }
+</script>

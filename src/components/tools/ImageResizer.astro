@@ -347,5 +347,7 @@
       revokeUrls();
       qualGroup.hidden = false;
     });
+
+    window.addEventListener('pagehide', revokeUrls);
   }
 </script>

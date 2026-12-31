@@ -1,0 +1,78 @@
+---
+/**
+ * Reusable Multi-Format Document Workspace Component
+ * Adapts to single-file or multi-file document tools using DailyEase's existing design tokens.
+ */
+interface Props {
+  id: string;
+  title?: string;
+  description?: string;
+  inputLabel?: string;
+  accept?: string;
+  multiple?: boolean;
+  hint?: string;
+  resultLabel?: string;
+  emptyText?: string;
+}
+
+const {
+  id,
+  title,
+  description,
+  inputLabel = 'Upload Document',
+  accept = '*/*',
+  multiple = false,
+  hint = '100% local browser processing. Your files never leave your device.',
+  resultLabel = 'Document Output',
+  emptyText = 'Upload a document and choose your settings to begin.',
+} = Astro.props;
+---
+
+<div class="calc-layout doc-workspace" id={id}>
+  <form class="card calc-form" novalidate>
+    {(title || description) && (
+      <div class="doc-workspace-header" style="margin-bottom:14px;">
+        {title && <h2 style="font-size:1.1rem;margin:0 0 4px;">{title}</h2>}
+        {description && <p class="field-hint" style="margin:0;">{description}</p>}
+      </div>
+    )}
+
+    <div class="field-group dropzone">
+      <label class="field-label" for={`${id}-file`}>{inputLabel}</label>
+      <input
+        id={`${id}-file`}
+        type="file"
+        accept={accept}
+        multiple={multiple}
+        class="field-input"
+        aria-describedby={`${id}-hint ${id}-err`}
+      />
+      <p id={`${id}-hint`} class="field-hint" style="margin-top:6px;">{hint}</p>
+      <p id={`${id}-err`} class="field-error" role="alert" hidden></p>
+    </div>
+
+    <p id={`${id}-summary`} class="field-hint" style="margin:0 0 8px;" hidden></p>
+    <ul id={`${id}-queue`} style="list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px;" hidden></ul>
+
+    <slot name="settings" />
+
+    <div class="calc-actions">
+      <slot name="actions" />
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label={resultLabel}>
+    <div id={`${id}-empty`} class="result-empty">{emptyText}</div>
+    <div id={`${id}-progress`} role="status" class="field-hint" style="margin-bottom:10px;" hidden></div>
+    <div id={`${id}-results`} hidden>
+      <slot name="results" />
+    </div>
+  </section>
+</div>
+
+<style>
+  .doc-workspace > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+</style>

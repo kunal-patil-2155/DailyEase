@@ -49,7 +49,7 @@
 </div>
 
 <script>
-  import { loadPdfLib, loadPdfJs, parsePageRanges, reorderItems, rotatePageAngle, validatePdfOutput, formatPdfError } from '../../lib/calculators/pdf-utils.js';
+  import { loadPdfLib, loadPdfJs, parsePageRanges, reorderItems, rotatePageAngle, validatePdfOutput, formatPdfError, destroyPdfJsDoc, releaseCanvas, revokeObjectUrls } from '../../lib/calculators/pdf-utils.js';
   import { validatePdfFile, validatePdfPageCount } from '../../lib/calculators/file-safety.js';
 
   const root = document.getElementById('pdf-split');
@@ -129,7 +129,10 @@
         const out = await PDFDocument.create();
         const copied = await out.copyPages(loadedPdf, active.map((p) => p.index));
         copied.forEach((page, i) => {
-          if (active[i].rot) page.setRotation(degrees(active[i].rot));
+          if (active[i].rot) {
+            const baseRot = page.getRotation()?.angle || 0;
+            page.setRotation(degrees(rotatePageAngle(baseRot, active[i].rot)));
+          }
           out.addPage(page);
         });
         const outBytes = await out.save();
@@ -137,6 +140,7 @@
         if (outUrl) URL.revokeObjectURL(outUrl);
         outUrl = URL.createObjectURL(new Blob([outBytes], { type: 'application/pdf' }));
         dlLink.href = outUrl;
+        dlLink.download = 'extracted.pdf';
         dlLink.download = 'organized.pdf';
         document.getElementById('ps-pages').textContent = String(active.length);
         document.getElementById('ps-size').textContent = `${(outBytes.length / 1024).toFixed(1)} KB`;
@@ -184,25 +188,30 @@
         orgBox.hidden = false;
         renderOrganizer();
 
+        let thumbDoc = null;
         try {
           const pdfjsLib = await loadPdfJs();
-          const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
-          const limit = Math.min(doc.numPages, 20);
+          thumbDoc = await pdfjsLib.getDocument({ data: bytes }).promise;
+          const limit = Math.min(thumbDoc.numPages, 20);
           for (let i = 1; i <= limit; i++) {
-            const page = await doc.getPage(i);
+            const page = await thumbDoc.getPage(i);
             const vp = page.getViewport({ scale: 0.35 });
             const c = document.createElement('canvas');
             c.width = vp.width;
             c.height = vp.height;
             await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
             orgPages[i - 1].thumbUrl = c.toDataURL('image/jpeg', 0.7);
+            releaseCanvas(c);
+            page.cleanup?.();
           }
           renderOrganizer();
         } catch {
           // Thumbnails are optional; organizer controls still work without them
+        } finally {
+          await destroyPdfJsDoc(thumbDoc);
         }
-      } catch {
-        errEl.textContent = 'Could not read PDF file.';
+      } catch (err) {
+        errEl.textContent = formatPdfError(err, 'Could not read PDF file.');
         errEl.hidden = false;
       }
     });
@@ -236,6 +245,7 @@
         if (outUrl) URL.revokeObjectURL(outUrl);
         outUrl = URL.createObjectURL(new Blob([outBytes], { type: 'application/pdf' }));
         dlLink.href = outUrl;
+        dlLink.download = 'extracted.pdf';
         document.getElementById('ps-pages').textContent = String(indices.length);
         document.getElementById('ps-size').textContent = `${(outBytes.length / 1024).toFixed(1)} KB`;
         emptyEl.hidden = true;
@@ -252,11 +262,18 @@
     form.addEventListener('reset', () => {
       loadedPdf = null;
       totalPages = 0;
+      orgPages = [];
+      orgList.replaceChildren();
+      orgBox.hidden = true;
       infoEl.textContent = '';
       errEl.hidden = true;
       resultsEl.hidden = true;
       emptyEl.hidden = false;
-      if (outUrl) { URL.revokeObjectURL(outUrl); outUrl = ''; }
+      if (outUrl) { revokeObjectUrls(outUrl); outUrl = ''; }
+    });
+
+    window.addEventListener('pagehide', () => {
+      if (outUrl) { revokeObjectUrls(outUrl); outUrl = ''; }
     });
   }
 </script>

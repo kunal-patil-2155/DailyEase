@@ -142,6 +142,7 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
     const baseUrl = modal.dataset.baseUrl || '/';
     let cachedTools = null;
     let loadFailed = false;
+    let loadingPromise = null;
     let activeIndex = -1;
     let lastTrigger = null;
 
@@ -154,18 +155,25 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
     };
 
     const loadIndex = async () => {
-      if (cachedTools !== null || loadFailed) return;
+      if (cachedTools !== null) return;
+      if (loadingPromise) return loadingPromise;
+      loadFailed = false;
       showStatus('Loading tools...');
-      try {
-        const res = await fetch(`${baseUrl}search-index.json`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (!Array.isArray(data)) throw new Error('Invalid index');
-        cachedTools = data;
-      } catch {
-        loadFailed = true;
-        showStatus('Search is temporarily unavailable. Please browse tools from the directory.');
-      }
+      loadingPromise = (async () => {
+        try {
+          const res = await fetch(`${baseUrl}search-index.json`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (!Array.isArray(data)) throw new Error('Invalid index');
+          cachedTools = data;
+        } catch {
+          loadFailed = true;
+          showStatus('Search is temporarily unavailable. Please browse tools from the directory.');
+        } finally {
+          loadingPromise = null;
+        }
+      })();
+      return loadingPromise;
     };
 
     const renderResults = (query) => {
@@ -228,7 +236,7 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
       document.body.style.overflow = 'hidden';
       input.focus();
       await loadIndex();
-      renderResults(input.value);
+      if (!modal.hidden) renderResults(input.value);
     };
 
     const closeSearch = () => {
@@ -247,7 +255,15 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
       el.addEventListener('click', closeSearch);
     });
 
-    input.addEventListener('input', () => renderResults(input.value));
+    input.addEventListener('input', () => {
+      if (cachedTools === null) {
+        loadIndex().then(() => {
+          if (!modal.hidden) renderResults(input.value);
+        });
+        return;
+      }
+      renderResults(input.value);
+    });
 
     input.addEventListener('keydown', (e) => {
       const items = resultsEl.querySelectorAll('.search-item');

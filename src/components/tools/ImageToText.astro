@@ -1,0 +1,279 @@
+---
+/**
+ * Client-Side Image to Text (OCR) via lazy-loaded Tesseract.js (100% Local)
+ */
+import DocumentWorkspace from '../common/DocumentWorkspace.astro';
+---
+
+<DocumentWorkspace
+  id="image-to-text"
+  title="Image to Text (OCR)"
+  description="Extract printed English or Marathi text from images locally in your browser."
+  inputLabel="Upload Image (JPG, PNG, WebP)"
+  accept="image/jpeg,image/png,image/webp"
+  hint="Max 25 MB • Document pixels are processed locally in your browser and never uploaded to DailyEase servers. First run downloads Tesseract worker/WASM/language models (~2.5–6.5 MB) from external CDNs unless already cached."
+  resultLabel="Extracted Text"
+  emptyText="Upload an image, select language, and click Extract Text."
+>
+  <Fragment slot="settings">
+    <div class="field-group">
+      <label class="field-label" for="i2t-lang">OCR Language</label>
+      <select id="i2t-lang" class="field-select field-select-standalone">
+        <option value="eng" selected>English (~4 MB model on first run)</option>
+        <option value="mar">Marathi / मराठी (~2.5 MB model on first run)</option>
+        <option value="eng+mar">English + Marathi (~6.5 MB models on first run)</option>
+      </select>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="i2t-rotate">Rotation (Pre-OCR)</label>
+      <select id="i2t-rotate" class="field-select field-select-standalone">
+        <option value="0" selected>0° (Original)</option>
+        <option value="90">90° Clockwise</option>
+        <option value="180">180°</option>
+        <option value="270">270° Clockwise</option>
+      </select>
+    </div>
+
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 8px;">
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;cursor:pointer;">
+        <input id="i2t-grayscale" type="checkbox" />
+        <span>Grayscale</span>
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;cursor:pointer;">
+        <input id="i2t-contrast" type="checkbox" />
+        <span>Contrast boost</span>
+      </label>
+    </div>
+  </Fragment>
+
+  <Fragment slot="actions">
+    <button type="submit" id="image-to-text-submit" class="btn btn-primary">Extract Text</button>
+    <button type="button" id="i2t-cancel" class="btn btn-secondary" hidden>Cancel</button>
+    <button type="reset" class="btn btn-secondary">Reset</button>
+  </Fragment>
+
+  <Fragment slot="results">
+    <div id="i2t-confidence" class="field-hint" role="status" aria-live="polite" style="margin:0 0 8px;" hidden></div>
+    <p id="i2t-conf-warn" class="field-hint" role="status" aria-live="polite" style="margin:0 0 8px;color:var(--color-warning, #b45309);" hidden></p>
+    <div class="field-group">
+      <label class="field-label" for="i2t-output">Extracted Text (Editable)</label>
+      <textarea id="i2t-output" class="field-input" rows="10" style="font-family:var(--font-mono, monospace);font-size:0.88rem;"></textarea>
+    </div>
+    <div class="calc-actions">
+      <button type="button" id="i2t-copy" class="btn btn-secondary">Copy Text</button>
+      <a id="i2t-download" class="btn btn-primary" download="extracted-text.txt">Download TXT</a>
+    </div>
+  </Fragment>
+</DocumentWorkspace>
+
+<style>
+  #i2t-cancel[hidden] {
+    display: none;
+  }
+</style>
+
+<script>
+  import { validateImageFile, validateImageDimensions } from '../../lib/calculators/file-safety.js';
+  import { createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { releaseCanvas } from '../../lib/calculators/pdf-utils.js';
+  import {
+    createOcrWorker,
+    terminateOcrWorker,
+    applyOcrPreprocessing,
+    summarizeOcrConfidence,
+  } from '../../lib/calculators/ocr-studio.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('image-to-text');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('image-to-text-file');
+    const langSel = document.getElementById('i2t-lang');
+    const rotateSel = document.getElementById('i2t-rotate');
+    const grayChk = document.getElementById('i2t-grayscale');
+    const contrastChk = document.getElementById('i2t-contrast');
+    const errEl = document.getElementById('image-to-text-err');
+    const progressEl = document.getElementById('image-to-text-progress');
+    const emptyEl = document.getElementById('image-to-text-empty');
+    const resultsEl = document.getElementById('image-to-text-results');
+    const confEl = document.getElementById('i2t-confidence');
+    const confWarnEl = document.getElementById('i2t-conf-warn');
+    const outArea = document.getElementById('i2t-output');
+    const copyBtn = document.getElementById('i2t-copy');
+    const dlLink = document.getElementById('i2t-download');
+    const submitBtn = document.getElementById('image-to-text-submit');
+    const cancelBtn = document.getElementById('i2t-cancel');
+    const ctrl = createProcessingController(({ detail }) => {
+      progressEl.textContent = detail || '';
+      progressEl.hidden = !detail;
+    });
+
+    let activeJobId = 0;
+    let activeWorker = null;
+
+    const cancelActiveJob = async (message = 'OCR cancelled.') => {
+      activeJobId++;
+      const workerToStop = activeWorker;
+      activeWorker = null;
+      cancelBtn.hidden = true;
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Extract Text';
+      progressEl.textContent = message;
+      progressEl.hidden = !message;
+      ctrl.reset();
+      await terminateOcrWorker(workerToStop);
+    };
+
+    cancelBtn.addEventListener('click', () => cancelActiveJob('OCR cancelled. You can adjust settings and run again.'));
+
+    fileInput.addEventListener('change', () => {
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const check = validateImageFile(file);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        fileInput.value = '';
+      }
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      const check = validateImageFile(file);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        fileInput.value = '';
+        return;
+      }
+      if (!ctrl.startProcessing('Validating image dimensions...')) return;
+      const jobId = ++activeJobId;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Recognizing...';
+      cancelBtn.hidden = false;
+
+      let worker = null;
+      let probeUrl = null;
+      let canvas = null;
+      try {
+        probeUrl = URL.createObjectURL(file);
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Could not decode this image file.'));
+          el.src = probeUrl;
+        });
+        URL.revokeObjectURL(probeUrl);
+        probeUrl = null;
+        if (jobId !== activeJobId) return;
+
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        const dimCheck = validateImageDimensions(w, h);
+        if (!dimCheck.ok) {
+          fileInput.value = '';
+          throw new Error(dimCheck.error);
+        }
+
+        const rot = Number(rotateSel.value) || 0;
+        const grayscale = Boolean(grayChk.checked);
+        const contrast = Boolean(contrastChk.checked);
+        let recognizeTarget = file;
+
+        if (rot !== 0 || grayscale || contrast) {
+          progressEl.textContent = 'Applying preprocessing...';
+          progressEl.hidden = false;
+          const swap = rot === 90 || rot === 270;
+          canvas = document.createElement('canvas');
+          canvas.width = swap ? h : w;
+          canvas.height = swap ? w : h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.save();
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate((rot * Math.PI) / 180);
+          ctx.drawImage(img, -w / 2, -h / 2);
+          ctx.restore();
+          if (grayscale || contrast) {
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            applyOcrPreprocessing(imgData.data, { grayscale, contrast });
+            ctx.putImageData(imgData, 0, 0);
+          }
+          recognizeTarget = canvas;
+        }
+
+        if (jobId !== activeJobId) return;
+        progressEl.textContent = 'Initializing OCR engine...';
+        progressEl.hidden = false;
+        worker = await createOcrWorker(langSel.value, ({ status, progress }) => {
+          if (jobId !== activeJobId) return;
+          progressEl.textContent = progress !== null ? `${status} (${progress}%)` : status;
+          progressEl.hidden = false;
+        });
+        activeWorker = worker;
+        if (jobId !== activeJobId) return;
+
+        const { data } = await worker.recognize(recognizeTarget);
+        if (jobId !== activeJobId) return;
+
+        outArea.value = (data?.text || '').trim();
+        const conf = summarizeOcrConfidence(data?.confidence);
+        confEl.textContent =
+          conf.value !== null
+            ? `Estimated OCR confidence: ${conf.value}% (${conf.label}) — engine estimate only, please review text.`
+            : 'Estimated OCR confidence: Unavailable — engine estimate only, please review text.';
+        confEl.hidden = false;
+        confWarnEl.textContent = conf.warning;
+        confWarnEl.hidden = !conf.warning;
+
+        ctrl.cleanupUrls();
+        dlLink.href = ctrl.trackUrl(URL.createObjectURL(new Blob([outArea.value], { type: 'text/plain;charset=utf-8' })));
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        ctrl.complete('');
+      } catch (err) {
+        if (jobId !== activeJobId) return;
+        errEl.textContent = err?.message || 'Unable to run OCR on this image.';
+        errEl.hidden = false;
+        ctrl.fail('');
+      } finally {
+        if (probeUrl) URL.revokeObjectURL(probeUrl);
+        if (canvas) releaseCanvas(canvas);
+        if (worker) {
+          if (activeWorker === worker) activeWorker = null;
+          await terminateOcrWorker(worker);
+        }
+        if (jobId === activeJobId) {
+          cancelBtn.hidden = true;
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Extract Text';
+        }
+      }
+    });
+
+    bindCopyButton(copyBtn, () => outArea.value);
+
+    form.addEventListener('reset', () => {
+      cancelActiveJob('');
+      outArea.value = '';
+      confEl.textContent = '';
+      confEl.hidden = true;
+      confWarnEl.textContent = '';
+      confWarnEl.hidden = true;
+      dlLink.removeAttribute('href');
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+
+    window.addEventListener('pagehide', () => {
+      cancelActiveJob('');
+      ctrl.cleanupUrls();
+    });
+  }
+</script>

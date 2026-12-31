@@ -1,0 +1,110 @@
+---
+/**
+ * Client-Side Plain Text to Word (.docx) Converter (100% Local)
+ */
+---
+
+<div class="calc-layout" id="txt-to-docx">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="t2d-file">Optional: Load a .txt File</label>
+      <input id="t2d-file" type="file" accept=".txt,text/plain" class="field-input" />
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="t2d-text">Text Content</label>
+      <textarea
+        id="t2d-text"
+        class="field-input"
+        rows="10"
+        placeholder="Paste or type your text here. Blank lines create new Word paragraphs."
+        aria-describedby="t2d-err"
+      ></textarea>
+      <p id="t2d-err" class="field-error" role="alert" hidden></p>
+    </div>
+
+    <div class="calc-actions">
+      <button type="submit" id="t2d-submit" class="btn btn-primary">Create DOCX</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Generated Word Document">
+    <div id="t2d-empty" class="result-empty">Enter text or upload a .txt file, then click Create DOCX.</div>
+    <div id="t2d-results" hidden>
+      <div class="result-rows">
+        <div class="result-row"><span class="result-row-label">Format</span><span class="result-row-value">Word (.docx)</span></div>
+        <div class="result-row"><span class="result-row-label">File Size</span><span id="t2d-size" class="result-row-value">0 KB</span></div>
+      </div>
+      <div class="calc-actions">
+        <a id="t2d-download" class="btn btn-primary" download="document.docx">Download DOCX</a>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import { validateDocumentFile, buildOutputFilename, formatFileSize, createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { createDocxFromText } from '../../lib/calculators/docx-studio.js';
+
+  const root = document.getElementById('txt-to-docx');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('t2d-file');
+    const textInput = document.getElementById('t2d-text');
+    const errEl = document.getElementById('t2d-err');
+    const emptyEl = document.getElementById('t2d-empty');
+    const resultsEl = document.getElementById('t2d-results');
+    const dlLink = document.getElementById('t2d-download');
+    const ctrl = createProcessingController();
+    let loadedName = 'document.txt';
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const check = validateDocumentFile(file, ['txt']);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        return;
+      }
+      loadedName = file.name;
+      textInput.value = await file.text();
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const text = textInput.value;
+      if (!text.trim()) {
+        errEl.textContent = 'Enter some text or upload a .txt file first.';
+        errEl.hidden = false;
+        return;
+      }
+
+      const docxBytes = createDocxFromText(text);
+      ctrl.cleanupUrls();
+      const url = ctrl.trackUrl(
+        URL.createObjectURL(
+          new Blob([docxBytes], {
+            type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          })
+        )
+      );
+      dlLink.href = url;
+      dlLink.download = buildOutputFilename(loadedName, '', 'docx');
+      document.getElementById('t2d-size').textContent = formatFileSize(docxBytes.length);
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+    });
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      loadedName = 'document.txt';
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+  }
+</script>

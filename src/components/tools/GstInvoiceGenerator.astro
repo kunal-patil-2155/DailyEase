@@ -122,27 +122,48 @@
     const addItemRow = (defaults = {}) => {
       const row = document.createElement('div');
       row.className = 'gi-item-row';
-      row.innerHTML = `
-        <input type="text" class="field-input gi-desc" aria-label="Item description" placeholder="Description" value="${defaults.description || 'Consulting Service'}" />
-        <input type="text" class="field-input gi-hsn" aria-label="HSN or SAC code" placeholder="HSN/SAC" value="${defaults.hsn || '998311'}" />
-        <input type="number" class="field-input gi-qty" aria-label="Quantity" min="1" value="${defaults.qty || 1}" />
-        <input type="number" class="field-input gi-price" aria-label="Unit price" min="0" step="0.01" value="${defaults.unitPrice || 10000}" />
-        <input type="number" class="field-input gi-disc" aria-label="Discount" min="0" step="0.01" value="${defaults.discount || 0}" />
-        <select class="field-input gi-rate" aria-label="GST rate">
-          <option value="0">0%</option>
-          <option value="5">5%</option>
-          <option value="12">12%</option>
-          <option value="18" selected>18%</option>
-          <option value="28">28%</option>
-        </select>
-        <button type="button" class="btn btn-ghost gi-rm" aria-label="Remove item">✕</button>
-      `;
-      row.querySelector('.gi-rm').onclick = () => {
+
+      const makeInput = (type, cls, label, placeholder, value, extra = {}) => {
+        const el = document.createElement('input');
+        el.type = type;
+        el.className = `field-input ${cls}`;
+        el.setAttribute('aria-label', label);
+        if (placeholder) el.placeholder = placeholder;
+        el.value = String(value);
+        Object.entries(extra).forEach(([k, v]) => el.setAttribute(k, String(v)));
+        return el;
+      };
+
+      const descInput = makeInput('text', 'gi-desc', 'Item description', 'Description', defaults.description ?? 'Consulting Service');
+      const hsnInput = makeInput('text', 'gi-hsn', 'HSN or SAC code', 'HSN/SAC', defaults.hsn ?? '998311');
+      const qtyInput = makeInput('number', 'gi-qty', 'Quantity', '', defaults.qty ?? 1, { min: '1' });
+      const priceInput = makeInput('number', 'gi-price', 'Unit price', '', defaults.unitPrice ?? 10000, { min: '0', step: '0.01' });
+      const discInput = makeInput('number', 'gi-disc', 'Discount', '', defaults.discount ?? 0, { min: '0', step: '0.01' });
+
+      const rateSelect = document.createElement('select');
+      rateSelect.className = 'field-input gi-rate';
+      rateSelect.setAttribute('aria-label', 'GST rate');
+      [0, 5, 12, 18, 28].forEach((rate) => {
+        const opt = document.createElement('option');
+        opt.value = String(rate);
+        opt.textContent = `${rate}%`;
+        if (rate === 18) opt.selected = true;
+        rateSelect.appendChild(opt);
+      });
+
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'btn btn-ghost gi-rm';
+      rmBtn.setAttribute('aria-label', 'Remove item');
+      rmBtn.textContent = '✕';
+      rmBtn.onclick = () => {
         if (itemsBox.children.length > 1) {
           row.remove();
           clearResults();
         }
       };
+
+      row.append(descInput, hsnInput, qtyInput, priceInput, discInput, rateSelect, rmBtn);
       itemsBox.appendChild(row);
     };
 
@@ -358,6 +379,8 @@
       errEl.hidden = true;
       clearResults();
     });
+
+    window.addEventListener('pagehide', clearResults);
   }
 </script>
 

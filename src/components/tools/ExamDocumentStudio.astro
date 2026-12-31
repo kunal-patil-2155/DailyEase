@@ -239,6 +239,7 @@ import { EXAM_REQUIREMENTS } from '../../data/exam-requirements.js';
     });
 
     cancelCamBtn.addEventListener('click', stopCamera);
+    window.addEventListener('pagehide', stopCamera);
     fileInput.addEventListener('change', () => {
       if (fileInput.files?.[0]) capturedBlob = null;
     });
@@ -246,7 +247,7 @@ import { EXAM_REQUIREMENTS } from '../../data/exam-requirements.js';
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       errEl.hidden = true;
-      const sourceFile = fileInput.files?.[0] || capturedBlob;
+      const sourceFile = capturedBlob || fileInput.files?.[0];
       if (!sourceFile) {
         errEl.textContent = 'Select a PNG, JPEG, or WebP image (or capture with camera) first.';
         errEl.hidden = false;
@@ -315,12 +316,17 @@ import { EXAM_REQUIREMENTS } from '../../data/exam-requirements.js';
           ctx.putImageData(imgData, 0, 0);
         }
 
+        const minBytes = parseTargetBytes(spec.minKb, 'KB');
         let bestBlob = null;
-        for (const q of [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2]) {
+        for (const q of [0.95, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1]) {
           const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', q));
           if (!blob) continue;
           bestBlob = blob;
           if (blob.size <= maxBytes) break;
+        }
+        if (bestBlob && bestBlob.size < minBytes) {
+          const maxQBlob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 1.0));
+          if (maxQBlob && maxQBlob.size <= maxBytes) bestBlob = maxQBlob;
         }
         if (!bestBlob) throw new Error('Failed to encode JPEG in this browser.');
 

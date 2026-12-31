@@ -40,6 +40,7 @@
 
 <script>
   import { analyzeText } from '../../lib/calculators/create-extra.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
 
   const root = document.getElementById('word-calc');
   if (root) {
@@ -58,16 +59,9 @@
     form.addEventListener('reset', () => setTimeout(update, 0));
 
     const copyBtn = document.getElementById('wc-copy');
-    copyBtn?.addEventListener('click', async () => {
+    bindCopyButton(copyBtn, () => {
       const d = analyzeText(input.value).data;
-      const summary = `Words: ${d.words}, Characters: ${d.characters} (${d.charactersNoSpaces} without spaces), Sentences: ${d.sentences}, Paragraphs: ${d.paragraphs}, Est. Reading Time: ${d.readingMinutes} min`;
-      try {
-        await navigator.clipboard.writeText(summary);
-        copyBtn.textContent = 'Copied!';
-        setTimeout(() => { copyBtn.textContent = 'Copy Stats'; }, 1800);
-      } catch {
-        // Clipboard unavailable
-      }
+      return `Words: ${d.words}, Characters: ${d.characters} (${d.charactersNoSpaces} without spaces), Sentences: ${d.sentences}, Paragraphs: ${d.paragraphs}, Est. Reading Time: ${d.readingMinutes} min`;
     });
   }
 </script>

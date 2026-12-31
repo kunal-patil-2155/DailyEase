@@ -1,0 +1,151 @@
+---
+/**
+ * Client-Side Markdown to HTML Converter (100% Local, Sanitized)
+ */
+---
+
+<div class="calc-layout" id="md-to-html">
+  <form class="card calc-form" novalidate>
+    <div class="field-group">
+      <label class="field-label" for="m2h-file">Optional: Load .md File</label>
+      <input id="m2h-file" type="file" accept=".md,.markdown,text/markdown,text/plain" class="field-input" />
+    </div>
+    <div class="field-group">
+      <label class="field-label" for="m2h-input">Markdown Input</label>
+      <textarea id="m2h-input" class="field-input" rows="10" placeholder="# Hello World&#10;&#10;Paste Markdown here..." aria-describedby="m2h-err" style="font-family:var(--font-mono, monospace);font-size:0.86rem;"></textarea>
+      <p id="m2h-err" class="field-error" role="alert" hidden></p>
+    </div>
+    <div class="calc-actions">
+      <button type="submit" class="btn btn-primary">Convert to HTML</button>
+      <button type="reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </form>
+
+  <section class="card result-panel" aria-live="polite" aria-label="Generated HTML">
+    <div id="m2h-empty" class="result-empty">Paste Markdown or upload a .md file, then click Convert to HTML.</div>
+    <div id="m2h-results" hidden>
+      <div class="field-group">
+        <label class="field-label" for="m2h-output">Sanitized HTML Output</label>
+        <textarea id="m2h-output" class="field-input" rows="8" readonly style="font-family:var(--font-mono, monospace);font-size:0.82rem;"></textarea>
+      </div>
+      <div class="calc-actions">
+        <button type="button" id="m2h-copy" class="btn btn-secondary">Copy HTML</button>
+        <button type="button" id="m2h-preview-toggle" class="btn btn-secondary" aria-pressed="false" aria-controls="m2h-preview-wrap">Show Preview</button>
+        <a id="m2h-download" class="btn btn-primary" download="document.html">Download .html</a>
+      </div>
+      <div id="m2h-preview-wrap" style="margin-top:14px;" hidden>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+          <span class="field-label" style="margin:0;">Sandboxed HTML Preview</span>
+          <span class="field-hint">Scripts &amp; navigation disabled</span>
+        </div>
+        <iframe
+          id="m2h-preview-frame"
+          sandbox=""
+          title="Sandboxed HTML preview"
+          style="width:100%;min-height:260px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:#ffffff;"
+        ></iframe>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  import {
+    markdownToSafeHtml,
+    buildStandaloneHtml,
+    validateMarkdownFile,
+  } from '../../lib/calculators/text-markdown.js';
+  import { buildOutputFilename, createProcessingController } from '../../lib/calculators/document-studio.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('md-to-html');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('m2h-file');
+    const textInput = document.getElementById('m2h-input');
+    const outArea = document.getElementById('m2h-output');
+    const errEl = document.getElementById('m2h-err');
+    const emptyEl = document.getElementById('m2h-empty');
+    const resultsEl = document.getElementById('m2h-results');
+    const copyBtn = document.getElementById('m2h-copy');
+    const previewToggle = document.getElementById('m2h-preview-toggle');
+    const previewWrap = document.getElementById('m2h-preview-wrap');
+    const previewFrame = document.getElementById('m2h-preview-frame');
+    const dlLink = document.getElementById('m2h-download');
+    const ctrl = createProcessingController();
+    let loadedName = 'document.md';
+    let latestStandalone = '';
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const check = validateMarkdownFile(file);
+      if (!check.valid) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        fileInput.value = '';
+        return;
+      }
+      loadedName = file.name;
+      textInput.value = await file.text();
+    });
+
+    const syncPreview = () => {
+      if (!previewWrap.hidden && latestStandalone) {
+        previewFrame.srcdoc = latestStandalone;
+      }
+    };
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      if (!textInput.value.trim()) {
+        errEl.textContent = 'Enter Markdown or upload a .md file first.';
+        errEl.hidden = false;
+        return;
+      }
+      const bodyHtml = markdownToSafeHtml(textInput.value);
+      latestStandalone = buildStandaloneHtml(bodyHtml, loadedName.replace(/\.[^.]+$/, ''));
+      outArea.value = bodyHtml;
+
+      ctrl.cleanupUrls();
+      dlLink.href = ctrl.trackUrl(URL.createObjectURL(new Blob([latestStandalone], { type: 'text/html;charset=utf-8' })));
+      dlLink.download = buildOutputFilename(loadedName, '', 'html');
+      emptyEl.hidden = true;
+      resultsEl.hidden = false;
+      syncPreview();
+    });
+
+    previewToggle.addEventListener('click', () => {
+      const show = previewWrap.hidden;
+      previewWrap.hidden = !show;
+      previewToggle.setAttribute('aria-pressed', show ? 'true' : 'false');
+      previewToggle.textContent = show ? 'Hide Preview' : 'Show Preview';
+      if (show) {
+        syncPreview();
+      } else {
+        previewFrame.removeAttribute('srcdoc');
+      }
+    });
+
+    bindCopyButton(copyBtn, () => outArea.value);
+
+    form.addEventListener('reset', () => {
+      ctrl.reset();
+      loadedName = 'document.md';
+      latestStandalone = '';
+      outArea.value = '';
+      dlLink.removeAttribute('href');
+      previewWrap.hidden = true;
+      previewFrame.removeAttribute('srcdoc');
+      previewToggle.setAttribute('aria-pressed', 'false');
+      previewToggle.textContent = 'Show Preview';
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+
+    window.addEventListener('pagehide', () => ctrl.cleanupUrls());
+  }
+</script>

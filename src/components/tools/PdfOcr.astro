@@ -1,0 +1,409 @@
+---
+/**
+ * Client-Side Scanned PDF OCR (PDF.js + Tesseract.js, 100% Local)
+ */
+import DocumentWorkspace from '../common/DocumentWorkspace.astro';
+---
+
+<DocumentWorkspace
+  id="pdf-ocr"
+  title="PDF OCR (Scanned PDF to Text)"
+  description="Run optical character recognition on scanned PDF pages locally in your browser."
+  inputLabel="Upload Scanned PDF"
+  accept=".pdf,application/pdf"
+  hint="Max 50 MB • Up to 150 pages • Document pixels are processed locally in your browser and never uploaded to DailyEase servers. First run downloads Tesseract worker/WASM/language models (~2.5–6.5 MB) from external CDNs unless already cached."
+  resultLabel="OCR Text Output"
+  emptyText="Upload a scanned PDF and click Run PDF OCR."
+>
+  <Fragment slot="settings">
+    <div class="field-group">
+      <label class="field-label" for="pocr-lang">OCR Language</label>
+      <select id="pocr-lang" class="field-select field-select-standalone">
+        <option value="eng" selected>English (~4 MB model on first run)</option>
+        <option value="mar">Marathi / मराठी (~2.5 MB model on first run)</option>
+        <option value="eng+mar">English + Marathi (~6.5 MB models on first run)</option>
+      </select>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="pocr-pages">Page Selection (Optional)</label>
+      <input id="pocr-pages" type="text" class="field-input" placeholder="All pages (or e.g. 1-5, 1,3,5, 2-4,7)" />
+      <p id="pocr-pages-info" class="field-hint" role="status" aria-live="polite" style="margin:4px 0 0;"></p>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="pocr-rotate">Page Rotation (Pre-OCR)</label>
+      <select id="pocr-rotate" class="field-select field-select-standalone">
+        <option value="0" selected>0° (Original)</option>
+        <option value="90">90° Clockwise</option>
+        <option value="180">180°</option>
+        <option value="270">270° Clockwise</option>
+      </select>
+    </div>
+
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 8px;">
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;cursor:pointer;">
+        <input id="pocr-grayscale" type="checkbox" />
+        <span>Grayscale</span>
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;cursor:pointer;">
+        <input id="pocr-contrast" type="checkbox" />
+        <span>Contrast boost</span>
+      </label>
+    </div>
+  </Fragment>
+
+  <Fragment slot="actions">
+    <button type="submit" id="pdf-ocr-submit" class="btn btn-primary">Run PDF OCR</button>
+    <button type="button" id="pocr-cancel" class="btn btn-secondary" hidden>Cancel</button>
+    <button type="reset" class="btn btn-secondary">Reset</button>
+  </Fragment>
+
+  <Fragment slot="results">
+    <div id="pocr-confidence" class="field-hint" role="status" aria-live="polite" style="margin:0 0 8px;" hidden></div>
+    <p id="pocr-conf-warn" class="field-hint" role="status" aria-live="polite" style="margin:0 0 8px;color:var(--color-warning, #b45309);" hidden></p>
+    <div class="field-group">
+      <label class="field-label" for="pocr-output">Extracted Page Text</label>
+      <textarea id="pocr-output" class="field-input" rows="12" readonly style="font-family:var(--font-mono, monospace);font-size:0.86rem;"></textarea>
+    </div>
+    <div class="calc-actions">
+      <button type="button" id="pocr-copy" class="btn btn-secondary">Copy Text</button>
+      <a id="pocr-download" class="btn btn-secondary" download="pdf-ocr.txt">Download TXT</a>
+      <a id="pocr-download-pdf" class="btn btn-primary" download="searchable-ocr.pdf" hidden>Download Searchable PDF</a>
+    </div>
+  </Fragment>
+</DocumentWorkspace>
+
+<style>
+  #pocr-cancel[hidden] {
+    display: none;
+  }
+</style>
+
+<script>
+  import { validatePdfFile, validatePdfPageCount } from '../../lib/calculators/file-safety.js';
+  import { loadPdfJs, loadPdfLib, destroyPdfJsDoc, releaseCanvas, formatPdfError } from '../../lib/calculators/pdf-utils.js';
+  import { createProcessingController, buildOutputFilename } from '../../lib/calculators/document-studio.js';
+  import {
+    createOcrWorker,
+    terminateOcrWorker,
+    embedDevanagariOcrFont,
+    drawOcrWordLayer,
+    DEVANAGARI_FONT_URL,
+    parseOcrPageRanges,
+    applyOcrPreprocessing,
+    summarizeOcrConfidence,
+    summarizePageConfidences,
+  } from '../../lib/calculators/ocr-studio.js';
+  import { bindCopyButton } from '../../lib/utils/dom.js';
+
+  const root = document.getElementById('pdf-ocr');
+  if (root) {
+    const form = root.querySelector('form');
+    const fileInput = document.getElementById('pdf-ocr-file');
+    const langSel = document.getElementById('pocr-lang');
+    const pagesInput = document.getElementById('pocr-pages');
+    const pagesInfoEl = document.getElementById('pocr-pages-info');
+    const rotateSel = document.getElementById('pocr-rotate');
+    const grayChk = document.getElementById('pocr-grayscale');
+    const contrastChk = document.getElementById('pocr-contrast');
+    const errEl = document.getElementById('pdf-ocr-err');
+    const progressEl = document.getElementById('pdf-ocr-progress');
+    const emptyEl = document.getElementById('pdf-ocr-empty');
+    const resultsEl = document.getElementById('pdf-ocr-results');
+    const confEl = document.getElementById('pocr-confidence');
+    const confWarnEl = document.getElementById('pocr-conf-warn');
+    const outArea = document.getElementById('pocr-output');
+    const copyBtn = document.getElementById('pocr-copy');
+    const dlLink = document.getElementById('pocr-download');
+    const dlPdfLink = document.getElementById('pocr-download-pdf');
+    const submitBtn = document.getElementById('pdf-ocr-submit');
+    const cancelBtn = document.getElementById('pocr-cancel');
+    const ctrl = createProcessingController(({ detail }) => {
+      progressEl.textContent = detail || '';
+      progressEl.hidden = !detail;
+    });
+
+    let activeJobId = 0;
+    let activeWorker = null;
+    let activeDoc = null;
+    let detectedPageCount = 0;
+
+    const updateSelectedInfo = () => {
+      if (!detectedPageCount) {
+        pagesInfoEl.textContent = '';
+        return;
+      }
+      const parsed = parseOcrPageRanges(pagesInput.value, detectedPageCount);
+      pagesInfoEl.textContent = parsed.ok
+        ? `Selected ${parsed.pages.length} of ${detectedPageCount} ${detectedPageCount === 1 ? 'page' : 'pages'}.`
+        : parsed.error;
+    };
+
+    const cancelActiveJob = async (message = 'OCR cancelled.') => {
+      activeJobId++;
+      const workerToStop = activeWorker;
+      const docToClose = activeDoc;
+      activeWorker = null;
+      activeDoc = null;
+      cancelBtn.hidden = true;
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Run PDF OCR';
+      progressEl.textContent = message;
+      progressEl.hidden = !message;
+      ctrl.reset();
+      await destroyPdfJsDoc(docToClose);
+      await terminateOcrWorker(workerToStop);
+    };
+
+    cancelBtn.addEventListener('click', () => cancelActiveJob('OCR cancelled. No further pages will be processed.'));
+    pagesInput.addEventListener('input', updateSelectedInfo);
+
+    fileInput.addEventListener('change', async () => {
+      errEl.hidden = true;
+      detectedPageCount = 0;
+      updateSelectedInfo();
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const check = validatePdfFile(file);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        fileInput.value = '';
+        return;
+      }
+      let probeDoc = null;
+      try {
+        const pdfjsLib = await loadPdfJs();
+        probeDoc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+        detectedPageCount = probeDoc.numPages;
+        updateSelectedInfo();
+      } catch {
+        // Leave count unknown; submit will report full validation error
+      } finally {
+        await destroyPdfJsDoc(probeDoc);
+      }
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const file = fileInput.files?.[0];
+      const check = validatePdfFile(file);
+      if (!check.ok) {
+        errEl.textContent = check.error;
+        errEl.hidden = false;
+        fileInput.value = '';
+        return;
+      }
+      if (!ctrl.startProcessing('Loading PDF & OCR engine...')) return;
+      const jobId = ++activeJobId;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Processing...';
+      cancelBtn.hidden = false;
+
+      let doc = null;
+      let worker = null;
+      try {
+        const pdfjsLib = await loadPdfJs();
+        const { PDFDocument, StandardFonts, rgb } = await loadPdfLib();
+        doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+        activeDoc = doc;
+        if (jobId !== activeJobId) return;
+
+        detectedPageCount = doc.numPages;
+        const pageCheck = validatePdfPageCount(doc.numPages);
+        if (!pageCheck.ok) throw new Error(pageCheck.error);
+
+        const rangeCheck = parseOcrPageRanges(pagesInput.value, doc.numPages);
+        if (!rangeCheck.ok) {
+          throw new Error(rangeCheck.error);
+        }
+        const selectedPages = rangeCheck.pages;
+        updateSelectedInfo();
+
+        const needsUnicodeFont = langSel.value !== 'eng';
+        worker = await createOcrWorker(langSel.value);
+        activeWorker = worker;
+        if (jobId !== activeJobId) return;
+
+        const searchablePdf = await PDFDocument.create();
+        const ocrFont = await searchablePdf.embedFont(StandardFonts.Helvetica);
+        let unicodeFont = null;
+        let unicodeFontError = '';
+
+        if (needsUnicodeFont) {
+          try {
+            progressEl.textContent = 'Loading Marathi Unicode font for searchable PDF...';
+            progressEl.hidden = false;
+            unicodeFont = await embedDevanagariOcrFont(searchablePdf, async () => {
+              const res = await fetch(DEVANAGARI_FONT_URL);
+              if (!res.ok) throw new Error(`Failed to fetch Marathi font (HTTP ${res.status}).`);
+              return res.arrayBuffer();
+            });
+          } catch (fontErr) {
+            unicodeFontError = fontErr?.message || 'Unable to load Marathi Unicode font for searchable PDF.';
+          }
+        }
+        if (jobId !== activeJobId) return;
+
+        const rot = Number(rotateSel.value) || 0;
+        const grayscale = Boolean(grayChk.checked);
+        const contrast = Boolean(contrastChk.checked);
+        const pageOutputs = [];
+        const pageScores = [];
+
+        for (let idx = 0; idx < selectedPages.length; idx++) {
+          if (jobId !== activeJobId) return;
+          const pageNum = selectedPages[idx];
+          progressEl.textContent = `Running OCR on page ${pageNum} (${idx + 1} of ${selectedPages.length} selected)...`;
+          progressEl.hidden = false;
+
+          const page = await doc.getPage(pageNum);
+          if (jobId !== activeJobId) { page.cleanup?.(); return; }
+
+          const baseVp = page.getViewport({ scale: 1, rotation: (page.rotate + rot) % 360 });
+          const vp = page.getViewport({ scale: 1.5, rotation: (page.rotate + rot) % 360 });
+          const c = document.createElement('canvas');
+          c.width = vp.width;
+          c.height = vp.height;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, c.width, c.height);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          if (jobId !== activeJobId) {
+            releaseCanvas(c);
+            page.cleanup?.();
+            return;
+          }
+
+          if (grayscale || contrast) {
+            const imgData = ctx.getImageData(0, 0, c.width, c.height);
+            applyOcrPreprocessing(imgData.data, { grayscale, contrast });
+            ctx.putImageData(imgData, 0, 0);
+          }
+
+          const { data } = await worker.recognize(c, {}, { blocks: true });
+          const jpgBlob =
+            jobId !== activeJobId || unicodeFontError
+              ? null
+              : await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+          releaseCanvas(c);
+          page.cleanup?.();
+          if (jobId !== activeJobId) return;
+
+          const pageConf = summarizeOcrConfidence(data?.confidence);
+          pageScores.push({ pageNumber: pageNum, confidence: pageConf.value });
+          const confHeader = pageConf.value !== null ? ` (Est. confidence: ${pageConf.value}% ${pageConf.label})` : '';
+          const txt = (data?.text || '').trim();
+          pageOutputs.push(`--- Page ${pageNum}${confHeader} ---\n${txt || '[No recognizable text found on this page]'}`);
+
+          if (jpgBlob) {
+            const outPage = searchablePdf.addPage([baseVp.width, baseVp.height]);
+            const jpgImg = await searchablePdf.embedJpg(new Uint8Array(await jpgBlob.arrayBuffer()));
+            outPage.drawImage(jpgImg, { x: 0, y: 0, width: baseVp.width, height: baseVp.height });
+
+            const words = [];
+            if (Array.isArray(data?.words) && data.words.length > 0) {
+              words.push(...data.words);
+            } else if (Array.isArray(data?.blocks)) {
+              for (const blk of data.blocks) {
+                for (const para of blk.paragraphs || []) {
+                  for (const line of para.lines || []) {
+                    for (const w of line.words || []) words.push(w);
+                  }
+                }
+              }
+            }
+
+            drawOcrWordLayer({
+              page: outPage,
+              words,
+              canvasWidth: vp.width,
+              canvasHeight: vp.height,
+              pageWidth: baseVp.width,
+              pageHeight: baseVp.height,
+              asciiFont: ocrFont,
+              unicodeFont,
+              rgb,
+            });
+          }
+        }
+
+        if (jobId !== activeJobId) return;
+        const overall = summarizePageConfidences(pageScores);
+        confEl.textContent =
+          overall.value !== null
+            ? `Overall estimated OCR confidence (${selectedPages.length} ${selectedPages.length === 1 ? 'page' : 'pages'}): ${overall.value}% (${overall.label}) — engine estimate only, please review text.`
+            : 'Overall estimated OCR confidence: Unavailable — engine estimate only, please review text.';
+        confEl.hidden = false;
+        confWarnEl.textContent = overall.warning;
+        confWarnEl.hidden = !overall.warning;
+
+        outArea.value = pageOutputs.join('\n\n');
+        ctrl.cleanupUrls();
+        dlLink.href = ctrl.trackUrl(URL.createObjectURL(new Blob([outArea.value], { type: 'text/plain;charset=utf-8' })));
+        dlLink.download = buildOutputFilename(file.name, 'ocr', 'txt');
+
+        if (unicodeFontError) {
+          dlPdfLink.hidden = true;
+          errEl.textContent = `${unicodeFontError} Text extraction (.txt) is still available below.`;
+          errEl.hidden = false;
+        } else {
+          const pdfBytes = await searchablePdf.save();
+          if (jobId !== activeJobId) return;
+          dlPdfLink.href = ctrl.trackUrl(URL.createObjectURL(new Blob([pdfBytes], { type: 'application/pdf' })));
+          dlPdfLink.download = buildOutputFilename(file.name, 'searchable', 'pdf');
+          dlPdfLink.hidden = false;
+        }
+
+        emptyEl.hidden = true;
+        resultsEl.hidden = false;
+        ctrl.complete('');
+      } catch (err) {
+        if (jobId !== activeJobId) return;
+        errEl.textContent = formatPdfError(err, 'Unable to run OCR on this PDF.');
+        errEl.hidden = false;
+        ctrl.fail('');
+      } finally {
+        if (doc) {
+          if (activeDoc === doc) activeDoc = null;
+          await destroyPdfJsDoc(doc);
+        }
+        if (worker) {
+          if (activeWorker === worker) activeWorker = null;
+          await terminateOcrWorker(worker);
+        }
+        if (jobId === activeJobId) {
+          cancelBtn.hidden = true;
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Run PDF OCR';
+        }
+      }
+    });
+
+    bindCopyButton(copyBtn, () => outArea.value);
+
+    form.addEventListener('reset', () => {
+      cancelActiveJob('');
+      detectedPageCount = 0;
+      pagesInfoEl.textContent = '';
+      confEl.textContent = '';
+      confEl.hidden = true;
+      confWarnEl.textContent = '';
+      confWarnEl.hidden = true;
+      outArea.value = '';
+      dlLink.removeAttribute('href');
+      dlPdfLink.removeAttribute('href');
+      dlPdfLink.hidden = true;
+      errEl.hidden = true;
+      resultsEl.hidden = true;
+      emptyEl.hidden = false;
+    });
+
+    window.addEventListener('pagehide', () => {
+      cancelActiveJob('');
+      ctrl.cleanupUrls();
+    });
+  }
+</script>
